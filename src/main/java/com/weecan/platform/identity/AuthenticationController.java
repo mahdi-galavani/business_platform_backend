@@ -5,6 +5,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -29,16 +30,18 @@ public class AuthenticationController {
         }
         UUID tenantId = parseUuid(request.tenantId());
         UUID correlation = correlationId == null ? UUID.randomUUID() : parseUuid(correlationId);
-        var session = sessions.create(request.username(), request.password(), tenantId, correlation);
+        var session = sessions.create(request.username(), request.password(), tenantId, correlation, request.mfaCode());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(
                 new LoginResponse(session.token(), session.context().tenantId(), session.context().actorId(), session.expiresAt()));
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<Void> logout(Authentication authentication,
-            @RequestHeader(name = "Authorization", required = false) String header) {
+    public ResponseEntity<Void> logout(@AuthenticationPrincipal TenantContext context,
+            @RequestHeader(name = "Authorization", required = false) String header,
+            @RequestHeader(name = "X-Correlation-ID", required = false) String correlationId) {
         if (header != null && header.startsWith("Bearer ")) {
-            sessions.revoke(header.substring(7));
+            UUID correlation = correlationId == null ? UUID.randomUUID() : parseUuid(correlationId);
+            sessions.revoke(header.substring(7), context, correlation);
         }
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
@@ -51,6 +54,6 @@ public class AuthenticationController {
         }
     }
 
-    public record LoginRequest(String username, String password, String tenantId) { }
+    public record LoginRequest(String username, String password, String tenantId, String mfaCode) { }
     public record LoginResponse(String accessToken, UUID tenantId, UUID userId, java.time.Instant expiresAt) { }
 }

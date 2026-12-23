@@ -5,14 +5,14 @@ spring:
     name: business-platform
   datasource:
     url: ${DATABASE_URL}
-    username: ${DATABASE_USERNAME}
+    username: ${DATABASE_USERNAME:root}
     password: ${DATABASE_PASSWORD}
     hikari:
       connection-init-sql: SET time_zone = '+00:00'
   flyway:
     enabled: ${FLYWAY_ENABLED:false}
     url: ${MIGRATION_DATABASE_URL}
-    user: ${MIGRATION_DATABASE_USERNAME}
+    user: ${MIGRATION_DATABASE_USERNAME:root}
     password: ${MIGRATION_DATABASE_PASSWORD}
 server:
   error:
@@ -21,5 +21,6 @@ server:
 platform:
   identity:
     enabled: ${IDENTITY_ENABLED:false}
+    mfa-encryption-key: ${IDENTITY_MFA_ENCRYPTION_KEY:}
   provisioning:
     enabled: ${PLATFORM_PROVISIONING_ENABLED:false}

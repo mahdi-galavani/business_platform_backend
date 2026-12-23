@@ -4,6 +4,7 @@ import com.weecan.platform.identity.AuthSessionService;
 import com.weecan.platform.identity.BearerTenantContextFilter;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -18,14 +19,18 @@ public class SecurityConfiguration {
     SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectProvider<AuthSessionService> sessions) throws Exception {
         AuthSessionService sessionService = sessions.getIfAvailable();
         if (sessionService == null) {
-            return http.authorizeHttpRequests(authorize -> authorize.anyRequest().denyAll()).build();
+            return http.authorizeHttpRequests(authorize -> authorize
+                    .requestMatchers(HttpMethod.GET, "/health/live", "/health/ready").permitAll()
+                    .anyRequest().denyAll()).build();
         }
         return http.csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .addFilterBefore(new BearerTenantContextFilter(sessionService), UsernamePasswordAuthenticationFilter.class)
                 .authorizeHttpRequests(authorize -> authorize
+                        .requestMatchers(HttpMethod.GET, "/health/live", "/health/ready").permitAll()
                         .requestMatchers("POST", "/api/v1/auth/login").permitAll()
                         .requestMatchers("POST", "/api/v1/auth/invitations/accept").permitAll()
+                        .requestMatchers("POST", "/api/v1/auth/mfa/enroll", "/api/v1/auth/mfa/confirm").authenticated()
                         .requestMatchers("POST", "/api/v1/auth/logout").authenticated()
                         .anyRequest().authenticated())
                 .build();

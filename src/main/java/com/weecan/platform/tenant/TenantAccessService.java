@@ -234,7 +234,7 @@ public class TenantAccessService {
     }
 
     private boolean hasManagerPermission(TenantContext context) {
-        return authorization.hasTenantWidePermission(context.tenantId(), context.actorId(),
+        return context.mfaVerified() && authorization.hasTenantWidePermission(context.tenantId(), context.actorId(),
                 "tenant", "tenant.access.manage");
     }
 

@@ -21,6 +21,7 @@ INSERT INTO platform_module (module_key, contract_version, status, description) 
 ('tenant', '1', 'ACTIVE', 'Tenant lifecycle and profile'),
 ('identity', '1', 'ACTIVE', 'Identity and access management'),
 ('audit', '1', 'ACTIVE', 'Audit and security records'),
+('settings', '1', 'ACTIVE', 'Tenant localization and settings'),
 ('partner', '1', 'ACTIVE', 'Business partner records'),
 ('cms', '1', 'ACTIVE', 'Public website and content management'),
 ('academy', '1', 'ACTIVE', 'Courses, classes and enrollments'),
@@ -68,16 +69,14 @@ INSERT INTO module_dependency (module_key, dependency_key, dependency_type) VALU
 ('notifications', 'tenant', 'HARD'),
 ('crm', 'tenant', 'HARD'),
 ('crm', 'partner', 'HARD'),
-('agent-discovery', 'cms', 'HARD')
+('agent-discovery', 'cms', 'HARD'),
+('settings', 'tenant', 'HARD')
 ON DUPLICATE KEY UPDATE dependency_type = VALUES(dependency_type);
-
-ALTER TABLE tenant_module
-    ADD CONSTRAINT fk_tenant_module_registry FOREIGN KEY (module_key) REFERENCES platform_module(module_key);
 
 INSERT INTO tenant_module (tenant_id, module_key, enabled)
 SELECT tenant.id, core.module_key, TRUE
 FROM tenant
 CROSS JOIN (
-    SELECT 'tenant' AS module_key UNION ALL SELECT 'identity' UNION ALL SELECT 'audit'
+    SELECT 'tenant' AS module_key UNION ALL SELECT 'identity' UNION ALL SELECT 'audit' UNION ALL SELECT 'settings'
 ) core
 ON DUPLICATE KEY UPDATE enabled = TRUE;

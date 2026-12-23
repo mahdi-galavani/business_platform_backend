@@ -17,7 +17,11 @@ public final class AuthSessionService {
     }
 
     public IssuedSession create(String username, String password, UUID tenantId, UUID correlationId) {
-        TenantContext context = authentication.authenticate(username, password, tenantId, correlationId);
+        return create(username, password, tenantId, correlationId, null);
+    }
+
+    public IssuedSession create(String username, String password, UUID tenantId, UUID correlationId, String mfaCode) {
+        TenantContext context = authentication.authenticate(username, password, tenantId, correlationId, mfaCode);
         return authentication.createSession(context, SESSION_SECONDS);
     }
 
@@ -33,6 +37,17 @@ public final class AuthSessionService {
             return;
         }
         authentication.revokeSession(token);
+    }
+
+    public void revoke(String token, TenantContext context, UUID correlationId) {
+        if (token == null || token.length() > 128 || !token.matches("[A-Za-z0-9_-]{40,64}")) {
+            return;
+        }
+        authentication.revokeSession(token, context, correlationId);
+    }
+
+    public void revokeAll(UUID tenantId, UUID userId, UUID actorId, UUID correlationId) {
+        authentication.revokeAllSessions(tenantId, userId, actorId, correlationId);
     }
 
     public record IssuedSession(String token, TenantContext context, Instant expiresAt) {

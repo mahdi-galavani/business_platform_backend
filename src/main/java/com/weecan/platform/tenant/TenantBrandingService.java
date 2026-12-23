@@ -2,6 +2,7 @@ package com.weecan.platform.tenant;
 
 import com.weecan.platform.audit.AuditEvent;
 import com.weecan.platform.audit.AuditWriter;
+import com.weecan.platform.audit.SecurityAuditWriter;
 import com.weecan.platform.identity.TenantContext;
 import java.time.DateTimeException;
 import java.time.ZoneId;
@@ -18,11 +19,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class TenantBrandingService {
     private final JdbcTemplate jdbc;
     private final AuditWriter audit;
+    private final SecurityAuditWriter securityAudit;
     private final TransactionTemplate transaction;
 
-    public TenantBrandingService(JdbcTemplate jdbc, AuditWriter audit, PlatformTransactionManager manager) {
+    public TenantBrandingService(JdbcTemplate jdbc, AuditWriter audit, SecurityAuditWriter securityAudit,
+            PlatformTransactionManager manager) {
         this.jdbc = jdbc;
         this.audit = audit;
+        this.securityAudit = securityAudit;
         this.transaction = new TransactionTemplate(manager);
     }
 
@@ -43,6 +47,11 @@ public class TenantBrandingService {
         Objects.requireNonNull(context);
         Objects.requireNonNull(correlationId);
         validate(update);
+        if (!context.mfaVerified()) {
+            transaction.executeWithoutResult(status -> securityAudit.appendAccessManagementDenied(
+                    context.tenantId(), context.actorId(), correlationId));
+            throw new org.springframework.security.access.AccessDeniedException("Operation denied");
+        }
         transaction.executeWithoutResult(status -> {
             if (!hasPermission(context, "tenant.profile.update")) {
                 throw new AccessDeniedException("Operation denied");

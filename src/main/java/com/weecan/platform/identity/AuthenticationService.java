@@ -22,18 +22,29 @@ public final class AuthenticationService {
     private final SecurityAuditWriter audit;
     private final TransactionTemplate transaction;
     private final LoginRateLimiter limiter;
+    private final TotpMfaService mfa;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder(12);
     private final SecureRandom random = new SecureRandom();
     private final String dummyHash = encoder.encode(UUID.randomUUID().toString());
 
     public AuthenticationService(JdbcTemplate jdbc, SecurityAuditWriter audit, PlatformTransactionManager manager) {
+        this(jdbc, audit, manager, new TotpMfaService(jdbc, null));
+    }
+
+    public AuthenticationService(JdbcTemplate jdbc, SecurityAuditWriter audit, PlatformTransactionManager manager,
+            TotpMfaService mfa) {
         this.jdbc = jdbc;
         this.audit = audit;
         this.transaction = new TransactionTemplate(manager);
         this.limiter = new LoginRateLimiter(jdbc, manager, 10, 3000);
+        this.mfa = mfa;
     }
 
     public TenantContext authenticate(String username, String password, UUID tenantId, UUID correlationId) {
+        return authenticate(username, password, tenantId, correlationId, null);
+    }
+
+    public TenantContext authenticate(String username, String password, UUID tenantId, UUID correlationId, String mfaCode) {
         Objects.requireNonNull(tenantId, "tenantId");
         Objects.requireNonNull(correlationId, "correlationId");
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
@@ -58,13 +69,19 @@ public final class AuthenticationService {
         boolean matches = encoder.matches(validInput ? password : "invalid", hash);
         boolean accepted = validInput && account != null && account.enabled() && validHash && matches
                 && isActiveMembership(tenantId, account.id());
+        boolean mfaVerified = false;
+        if (accepted && mfa.isEnabled(account.id())) {
+            mfaVerified = mfa.verifyEnabled(account.id(), mfaCode);
+            accepted = mfaVerified;
+        }
+        boolean authenticationAccepted = accepted;
         transaction.executeWithoutResult(status -> audit.appendAuthentication(tenantId,
-                accepted ? account.id() : null, correlationId,
-                accepted ? SecurityAuditWriter.Outcome.SUCCESS : SecurityAuditWriter.Outcome.DENIED));
+                authenticationAccepted ? account.id() : null, correlationId,
+                authenticationAccepted ? SecurityAuditWriter.Outcome.SUCCESS : SecurityAuditWriter.Outcome.DENIED));
         if (!accepted) {
             throw new BadCredentialsException("Invalid credentials");
         }
-        return new TenantContext(tenantId, account.id());
+        return new TenantContext(tenantId, account.id(), mfaVerified);
     }
 
     public boolean isActive(TenantContext context) {
@@ -74,6 +91,11 @@ public final class AuthenticationService {
 
     public UUID authenticateExistingAccountForInvitation(String username, String password,
             UUID claimedTenantId, UUID correlationId) {
+        return authenticateExistingAccountForInvitation(username, password, claimedTenantId, correlationId, null);
+    }
+
+    public UUID authenticateExistingAccountForInvitation(String username, String password,
+            UUID claimedTenantId, UUID correlationId, String mfaCode) {
         Objects.requireNonNull(claimedTenantId, "claimedTenantId");
         Objects.requireNonNull(correlationId, "correlationId");
         if (!limiter.acquire(username)) {
@@ -93,9 +115,13 @@ public final class AuthenticationService {
                 && account.passwordHash().matches("\\$2[aby]\\$12\\$[./A-Za-z0-9]{53}");
         boolean matches = encoder.matches(validInput ? password : "invalid", validHash ? account.passwordHash() : dummyHash);
         boolean accepted = validInput && account != null && account.enabled() && validHash && matches;
+        if (accepted && mfa.isEnabled(account.id())) {
+            accepted = mfa.verifyEnabled(account.id(), mfaCode);
+        }
+        boolean authenticationAccepted = accepted;
         transaction.executeWithoutResult(status -> audit.appendAuthentication(claimedTenantId,
-                accepted ? account.id() : null, correlationId,
-                accepted ? SecurityAuditWriter.Outcome.SUCCESS : SecurityAuditWriter.Outcome.DENIED));
+                authenticationAccepted ? account.id() : null, correlationId,
+                authenticationAccepted ? SecurityAuditWriter.Outcome.SUCCESS : SecurityAuditWriter.Outcome.DENIED));
         if (!accepted) {
             throw new BadCredentialsException("Invalid credentials");
         }
@@ -108,17 +134,20 @@ public final class AuthenticationService {
         random.nextBytes(bytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         Instant expires = Instant.now().plusSeconds(durationSeconds);
-        jdbc.update("INSERT INTO auth_session (token_hash, tenant_id, user_id, expires_at) VALUES (?, ?, ?, ?)",
-                sessionHash(token), context.tenantId().toString(), context.actorId().toString(), Timestamp.from(expires));
+        jdbc.update("""
+                INSERT INTO auth_session (token_hash, tenant_id, user_id, expires_at, mfa_verified)
+                VALUES (?, ?, ?, ?, ?)
+                """, sessionHash(token), context.tenantId().toString(), context.actorId().toString(),
+                Timestamp.from(expires), context.mfaVerified());
         return new AuthSessionService.IssuedSession(token, context, expires);
     }
 
     TenantContext resolveSession(String token) {
         var rows = jdbc.query("""
-                SELECT tenant_id, user_id FROM auth_session
+                SELECT tenant_id, user_id, mfa_verified FROM auth_session
                 WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > CURRENT_TIMESTAMP(6)
                 """, (row, index) -> new TenantContext(UUID.fromString(row.getString("tenant_id")),
-                UUID.fromString(row.getString("user_id"))), sessionHash(token));
+                UUID.fromString(row.getString("user_id")), row.getBoolean("mfa_verified")), sessionHash(token));
         if (rows.size() != 1 || !isActive(rows.getFirst())) {
             return null;
         }
@@ -130,6 +159,35 @@ public final class AuthenticationService {
                 sessionHash(token));
     }
 
+    public void revokeSession(String token, TenantContext context, UUID correlationId) {
+        Objects.requireNonNull(context);
+        Objects.requireNonNull(correlationId);
+        transaction.executeWithoutResult(status -> {
+            int rows = jdbc.update("""
+                    UPDATE auth_session SET revoked_at = CURRENT_TIMESTAMP(6)
+                    WHERE token_hash = ? AND tenant_id = ? AND user_id = ? AND revoked_at IS NULL
+                    """, sessionHash(token), context.tenantId().toString(), context.actorId().toString());
+            if (rows > 0) {
+                audit.appendSessionRevoked(context.tenantId(), context.actorId(), correlationId);
+            }
+        });
+    }
+
+    public void revokeAllSessions(UUID tenantId, UUID userId, UUID actorId, UUID correlationId) {
+        Objects.requireNonNull(tenantId);
+        Objects.requireNonNull(userId);
+        Objects.requireNonNull(correlationId);
+        transaction.executeWithoutResult(status -> {
+            int rows = jdbc.update("""
+                    UPDATE auth_session SET revoked_at = CURRENT_TIMESTAMP(6)
+                    WHERE tenant_id = ? AND user_id = ? AND revoked_at IS NULL
+                    """, tenantId.toString(), userId.toString());
+            if (rows > 0) {
+                audit.appendSessionRevoked(tenantId, actorId, correlationId);
+            }
+        });
+    }
+
     public void cleanupExpiredState() {
         transaction.executeWithoutResult(status -> {
             jdbc.update("""
@@ -139,6 +197,66 @@ public final class AuthenticationService {
                     """);
             jdbc.update("DELETE FROM login_rate_limit WHERE window_started_at < CURRENT_TIMESTAMP(6) - INTERVAL 1 DAY");
         });
+    }
+
+    public void checkDatabase() {
+        jdbc.queryForObject("SELECT 1", Integer.class);
+    }
+
+    public String beginMfaEnrollment(TenantContext context, String currentPassword, UUID correlationId) {
+        Objects.requireNonNull(context);
+        Objects.requireNonNull(correlationId);
+        if (!mfa.isAvailable()) {
+            throw new IllegalStateException("MFA encryption key is not configured");
+        }
+        var accounts = jdbc.query("""
+                SELECT username, password_hash, enabled FROM app_user WHERE id = ?
+                """, (row, index) -> new Account(context.actorId(), row.getString("password_hash"), row.getBoolean("enabled"),
+                row.getString("username")), context.actorId().toString());
+        Account account = accounts.isEmpty() ? null : accounts.getFirst();
+        if (account != null && mfa.isEnabled(account.id())) {
+            throw new IllegalArgumentException("MFA is already enabled");
+        }
+        if (account != null && !limiter.acquire(account.username())) {
+            throw new BadCredentialsException("Invalid credentials");
+        }
+        boolean validHash = account != null && account.passwordHash() != null
+                && account.passwordHash().matches("\\$2[aby]\\$12\\$[./A-Za-z0-9]{53}");
+        boolean matches = encoder.matches(currentPassword != null
+                && currentPassword.getBytes(StandardCharsets.UTF_8).length <= 72 ? currentPassword : "invalid",
+                validHash ? account.passwordHash() : dummyHash);
+        if (account == null || !account.enabled() || !validHash || !matches
+                || !isActiveMembership(context.tenantId(), context.actorId())) {
+            throw new BadCredentialsException("Invalid credentials");
+        }
+        String uri = mfa.beginEnrollment(context.actorId(), account.username());
+        transaction.executeWithoutResult(status -> audit.appendMfaEvent(context.tenantId(), context.actorId(),
+                correlationId, SecurityAuditWriter.Outcome.SUCCESS));
+        return uri;
+    }
+
+    public boolean confirmMfaEnrollment(TenantContext context, String code, UUID correlationId) {
+        Objects.requireNonNull(context);
+        Objects.requireNonNull(correlationId);
+        String username = jdbc.query("SELECT username FROM app_user WHERE id = ? AND enabled = TRUE",
+                (row, index) -> row.getString(1), context.actorId().toString()).stream().findFirst().orElse(null);
+        if (username == null || !limiter.acquire(username)) {
+            return false;
+        }
+        if (!mfa.confirm(context.actorId(), code)) {
+            return false;
+        }
+        transaction.executeWithoutResult(status -> {
+            var tenantIds = jdbc.query("SELECT DISTINCT tenant_id FROM auth_session WHERE user_id = ? AND revoked_at IS NULL",
+                    (row, index) -> UUID.fromString(row.getString(1)), context.actorId().toString());
+            jdbc.update("UPDATE auth_session SET revoked_at = CURRENT_TIMESTAMP(6) WHERE user_id = ? AND revoked_at IS NULL",
+                    context.actorId().toString());
+            for (UUID tenantId : tenantIds) {
+                audit.appendSessionRevoked(tenantId, context.actorId(), correlationId);
+            }
+            audit.appendMfaEvent(context.tenantId(), context.actorId(), correlationId, SecurityAuditWriter.Outcome.SUCCESS);
+        });
+        return true;
     }
 
     private static String sessionHash(String token) {
@@ -160,5 +278,9 @@ public final class AuthenticationService {
         return count != null && count == 1;
     }
 
-    private record Account(UUID id, String passwordHash, boolean enabled) { }
+    private record Account(UUID id, String passwordHash, boolean enabled, String username) {
+        private Account(UUID id, String passwordHash, boolean enabled) {
+            this(id, passwordHash, enabled, null);
+        }
+    }
 }

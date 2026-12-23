@@ -23,10 +23,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class TenantAccessController {
     private final TenantAccessService access;
     private final TenantInvitationService invitations;
+    private final TenantMembershipService memberships;
 
-    public TenantAccessController(TenantAccessService access, TenantInvitationService invitations) {
+    public TenantAccessController(TenantAccessService access, TenantInvitationService invitations,
+            TenantMembershipService memberships) {
         this.access = access;
         this.invitations = invitations;
+        this.memberships = memberships;
     }
 
     @GetMapping("/roles")
@@ -78,6 +81,25 @@ public class TenantAccessController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(invitation);
     }
 
+    @DeleteMapping("/invitations/{invitationId}")
+    public ResponseEntity<Void> revokeInvitation(@AuthenticationPrincipal TenantContext context,
+            @PathVariable UUID invitationId,
+            @RequestHeader(name = "X-Correlation-ID", required = false) String correlationId) {
+        invitations.revoke(context, invitationId, correlation(correlationId));
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
+
+    @PutMapping("/members/{userId}/active")
+    public ResponseEntity<Void> setMemberActive(@AuthenticationPrincipal TenantContext context,
+            @PathVariable UUID userId, @RequestBody MembershipState state,
+            @RequestHeader(name = "X-Correlation-ID", required = false) String correlationId) {
+        if (state == null) {
+            throw new IllegalArgumentException("Invalid membership state");
+        }
+        memberships.setActive(context, userId, state.active(), correlation(correlationId));
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
+
     @PutMapping("/roles/{roleId}/members/{userId}")
     public ResponseEntity<Void> assignRole(@AuthenticationPrincipal TenantContext context,
             @PathVariable UUID roleId, @PathVariable UUID userId, @RequestBody AssignmentRequest request,
@@ -104,4 +126,5 @@ public class TenantAccessController {
     public record CreatedRole(UUID id) { }
     public record AssignmentRequest(boolean assigned) { }
     public record InvitationRequest(String username, UUID roleId) { }
+    public record MembershipState(boolean active) { }
 }

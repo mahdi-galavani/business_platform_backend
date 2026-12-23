@@ -20,7 +20,9 @@ public class IdentityConfiguration {
         String password = required(environment, "IDENTITY_DATABASE_PASSWORD");
         var source = new DriverManagerDataSource(url, username, password);
         var jdbc = new JdbcTemplate(source);
-        return new AuthenticationService(jdbc, new SecurityAuditWriter(jdbc), new DataSourceTransactionManager(source));
+        var mfa = new TotpMfaService(jdbc, environment.getProperty("platform.identity.mfa-encryption-key"));
+        return new AuthenticationService(jdbc, new SecurityAuditWriter(jdbc),
+                new DataSourceTransactionManager(source), mfa);
     }
 
     private static String required(Environment environment, String name) {

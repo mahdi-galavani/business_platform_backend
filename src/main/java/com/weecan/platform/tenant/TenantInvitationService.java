@@ -62,7 +62,7 @@ public class TenantInvitationService {
         Instant expires = Instant.now().plusSeconds(INVITATION_SECONDS);
         Boolean created = transaction.execute(status -> {
             if (!authorization.hasTenantWidePermission(context.tenantId(), context.actorId(),
-                    "tenant", "tenant.access.manage")) {
+                    "tenant", "tenant.access.manage") || !context.mfaVerified()) {
                 return false;
             }
             jdbc.queryForObject("SELECT id FROM tenant WHERE id = ? FOR UPDATE",
@@ -99,6 +99,10 @@ public class TenantInvitationService {
     }
 
     public void accept(String token, String password, UUID correlationId) {
+        accept(token, password, null, correlationId);
+    }
+
+    public void accept(String token, String password, String mfaCode, UUID correlationId) {
         Objects.requireNonNull(correlationId);
         if (token == null || !token.matches("[A-Za-z0-9_-]{40,64}")) {
             throw new IllegalArgumentException("Invalid or expired invitation");
@@ -111,7 +115,8 @@ public class TenantInvitationService {
         transaction.executeWithoutResult(status -> {
             Invitation invitation = jdbc.query("""
                     SELECT id, tenant_id, username, role_id FROM tenant_invitation
-                    WHERE token_hash = ? AND consumed_at IS NULL AND expires_at > CURRENT_TIMESTAMP(6)
+                    WHERE token_hash = ? AND consumed_at IS NULL AND revoked_at IS NULL
+                      AND expires_at > CURRENT_TIMESTAMP(6)
                     FOR UPDATE
                     """, (row, index) -> new Invitation(UUID.fromString(row.getString("id")),
                     UUID.fromString(row.getString("tenant_id")), row.getString("username"),
@@ -137,7 +142,7 @@ public class TenantInvitationService {
                         userId.toString(), invitation.username(), newPasswordHash);
             } else {
                 userId = authentication.authenticateExistingAccountForInvitation(invitation.username(), password,
-                        invitation.tenantId(), correlationId);
+                        invitation.tenantId(), correlationId, mfaCode);
             }
             jdbc.update("INSERT INTO tenant_membership (tenant_id, user_id, active) VALUES (?, ?, TRUE)",
                     invitation.tenantId().toString(), userId.toString());
@@ -148,6 +153,33 @@ public class TenantInvitationService {
             audit.append(new AuditEvent(invitation.tenantId(), userId, AuditEvent.Action.INVITATION_ACCEPTED,
                     AuditEvent.Outcome.SUCCESS, AuditEvent.ResourceType.USER, userId, correlationId));
         });
+    }
+
+    public void revoke(TenantContext context, UUID invitationId, UUID correlationId) {
+        Objects.requireNonNull(context);
+        Objects.requireNonNull(invitationId);
+        Objects.requireNonNull(correlationId);
+        Boolean revoked = transaction.execute(status -> {
+            if (!authorization.hasTenantWidePermission(context.tenantId(), context.actorId(),
+                    "tenant", "tenant.access.manage") || !context.mfaVerified()) {
+                return false;
+            }
+            int rows = jdbc.update("""
+                    UPDATE tenant_invitation SET revoked_at = CURRENT_TIMESTAMP(6), revoked_by = ?
+                    WHERE id = ? AND tenant_id = ? AND consumed_at IS NULL AND revoked_at IS NULL
+                      AND expires_at > CURRENT_TIMESTAMP(6)
+                    """, context.actorId().toString(), invitationId.toString(), context.tenantId().toString());
+            if (rows != 1) {
+                throw new IllegalArgumentException("Invitation not found or no longer active");
+            }
+            audit.append(new AuditEvent(context.tenantId(), context.actorId(), AuditEvent.Action.INVITATION_REVOKED,
+                    AuditEvent.Outcome.SUCCESS, AuditEvent.ResourceType.USER, invitationId, correlationId));
+            return true;
+        });
+        if (!Boolean.TRUE.equals(revoked)) {
+            recordDenied(context, correlationId);
+            throw new AccessDeniedException("Operation denied");
+        }
     }
 
     private void recordDenied(TenantContext context, UUID correlationId) {

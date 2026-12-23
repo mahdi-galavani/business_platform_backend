@@ -1,5 +1,0 @@
-# Created at ۲۰۲۶-۱۲-۲۲T۱۹:۰۸:۱۴.۷۹۴
-Boot Manifest-JAR contains absolute paths in classpath 'D:\porjects\WEECAN\business_platform\backend\target\test-classes'
-Hint: <argLine>-Djdk.net.URLClassPath.disableClassPathURLCheck=true</argLine>
-'other' has different root
-

@@ -63,7 +63,7 @@ public class TenantModuleService {
         try {
             boolean changed = Boolean.TRUE.equals(transaction.execute(status -> {
                 if (!authorization.hasTenantWidePermission(context.tenantId(), context.actorId(),
-                        "tenant", "tenant.module.manage")) {
+                        "tenant", "tenant.module.manage") || !context.mfaVerified()) {
                     return false;
                 }
                 jdbc.queryForObject("SELECT id FROM tenant WHERE id = ? FOR UPDATE",

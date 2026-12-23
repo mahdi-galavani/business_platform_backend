@@ -79,5 +79,35 @@ public class SecurityAuditWriter {
                 correlationId.toString());
     }
 
+    public void appendSessionRevoked(UUID tenantId, UUID actorId, UUID correlationId) {
+        Objects.requireNonNull(tenantId, "tenantId");
+        Objects.requireNonNull(correlationId, "correlationId");
+        if (!TransactionSynchronizationManager.isActualTransactionActive()
+                || !TransactionSynchronizationManager.hasResource(jdbcTemplate.getDataSource())) {
+            throw new IllegalStateException("Security audit requires an active transaction on its data source");
+        }
+        jdbcTemplate.update("""
+                INSERT INTO security_audit_log (id, claimed_tenant_id, actor_id, action, outcome, correlation_id)
+                VALUES (?, ?, ?, 'SESSION_REVOKED', 'SUCCESS', ?)
+                """, UuidCreator.getTimeOrderedEpoch().toString(), tenantId.toString(),
+                actorId == null ? null : actorId.toString(), correlationId.toString());
+    }
+
+    public void appendMfaEvent(UUID tenantId, UUID actorId, UUID correlationId, Outcome outcome) {
+        Objects.requireNonNull(tenantId, "tenantId");
+        Objects.requireNonNull(actorId, "actorId");
+        Objects.requireNonNull(correlationId, "correlationId");
+        Objects.requireNonNull(outcome, "outcome");
+        if (!TransactionSynchronizationManager.isActualTransactionActive()
+                || !TransactionSynchronizationManager.hasResource(jdbcTemplate.getDataSource())) {
+            throw new IllegalStateException("Security audit requires an active transaction on its data source");
+        }
+        jdbcTemplate.update("""
+                INSERT INTO security_audit_log (id, claimed_tenant_id, actor_id, action, outcome, correlation_id)
+                VALUES (?, ?, ?, 'MFA_ENROLLMENT', ?, ?)
+                """, UuidCreator.getTimeOrderedEpoch().toString(), tenantId.toString(), actorId.toString(),
+                outcome.name(), correlationId.toString());
+    }
+
     public enum Outcome { SUCCESS, DENIED, FAILURE }
 }

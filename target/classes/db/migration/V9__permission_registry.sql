@@ -12,7 +12,8 @@ INSERT INTO platform_permission (permission_key, module_key, description, status
 ('tenant.profile.update', 'tenant', 'Update tenant profile and branding', 'ACTIVE'),
 ('tenant.module.read', 'tenant', 'Read tenant module configuration', 'ACTIVE'),
 ('tenant.module.manage', 'tenant', 'Enable and disable tenant modules', 'ACTIVE'),
-('tenant.access.manage', 'tenant', 'Create tenant roles and assign them to members', 'ACTIVE')
+('tenant.access.manage', 'tenant', 'Create tenant roles and assign them to members', 'ACTIVE'),
+('settings.read', 'settings', 'Read tenant settings', 'ACTIVE')
 ON DUPLICATE KEY UPDATE permission_key = VALUES(permission_key);
 
 INSERT INTO platform_permission (permission_key, module_key, description, status)
@@ -26,6 +27,3 @@ WHERE registry.permission_key IS NULL
       WHERE module.module_key = SUBSTRING_INDEX(role_permission.permission_key, '.', 1)
   );
 
-ALTER TABLE role_permission
-    ADD CONSTRAINT fk_role_permission_registry FOREIGN KEY (permission_key)
-        REFERENCES platform_permission(permission_key);
