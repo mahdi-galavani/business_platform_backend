@@ -1,5 +1,10 @@
 package com.weecan.platform.config;
 
+import com.weecan.platform.identity.AuthSessionService;
+import com.weecan.platform.identity.BearerTenantContextFilter;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -10,7 +15,19 @@ import org.springframework.security.web.SecurityFilterChain;
 @EnableWebSecurity
 public class SecurityConfiguration {
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-        return http.authorizeHttpRequests(authorize -> authorize.anyRequest().denyAll()).build();
+    SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectProvider<AuthSessionService> sessions) throws Exception {
+        AuthSessionService sessionService = sessions.getIfAvailable();
+        if (sessionService == null) {
+            return http.authorizeHttpRequests(authorize -> authorize.anyRequest().denyAll()).build();
+        }
+        return http.csrf(csrf -> csrf.disable())
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .addFilterBefore(new BearerTenantContextFilter(sessionService), UsernamePasswordAuthenticationFilter.class)
+                .authorizeHttpRequests(authorize -> authorize
+                        .requestMatchers("POST", "/api/v1/auth/login").permitAll()
+                        .requestMatchers("POST", "/api/v1/auth/invitations/accept").permitAll()
+                        .requestMatchers("POST", "/api/v1/auth/logout").authenticated()
+                        .anyRequest().authenticated())
+                .build();
     }
 }

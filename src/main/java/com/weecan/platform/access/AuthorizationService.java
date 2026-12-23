@@ -27,12 +27,16 @@ public class AuthorizationService {
                 JOIN app_user ON app_user.id = membership.user_id AND app_user.enabled = TRUE
                 JOIN tenant_module module ON module.tenant_id = membership.tenant_id
                     AND module.module_key = ? AND module.enabled = TRUE
+                JOIN platform_module registry ON registry.module_key = module.module_key AND registry.status = 'ACTIVE'
                 JOIN membership_role assignment ON assignment.tenant_id = membership.tenant_id
                     AND assignment.user_id = membership.user_id
                 JOIN role_permission permission ON permission.tenant_id = assignment.tenant_id
                     AND permission.role_id = assignment.role_id
                 WHERE membership.tenant_id = ? AND membership.user_id = ? AND membership.active = TRUE
                     AND permission.permission_key = ? AND permission.scope = 'ALL'
+                    AND EXISTS (SELECT 1 FROM platform_permission catalog
+                        WHERE catalog.permission_key = permission.permission_key
+                          AND catalog.module_key = module.module_key AND catalog.status = 'ACTIVE')
                 """, Integer.class, moduleKey, tenantId.toString(), userId.toString(), permissionKey);
         return count != null && count > 0;
     }

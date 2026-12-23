@@ -49,5 +49,35 @@ public class SecurityAuditWriter {
                 actorId == null ? null : actorId.toString(), outcome.name(), correlationId.toString());
     }
 
+    public void appendModuleChangeDenied(UUID tenantId, UUID actorId, UUID correlationId) {
+        Objects.requireNonNull(tenantId, "tenantId");
+        Objects.requireNonNull(actorId, "actorId");
+        Objects.requireNonNull(correlationId, "correlationId");
+        if (!TransactionSynchronizationManager.isActualTransactionActive()
+                || !TransactionSynchronizationManager.hasResource(jdbcTemplate.getDataSource())) {
+            throw new IllegalStateException("Security audit requires an active transaction on its data source");
+        }
+        jdbcTemplate.update("""
+                INSERT INTO security_audit_log (id, claimed_tenant_id, actor_id, action, outcome, correlation_id)
+                VALUES (?, ?, ?, 'MODULE_CHANGE', 'DENIED', ?)
+                """, UuidCreator.getTimeOrderedEpoch().toString(), tenantId.toString(), actorId.toString(),
+                correlationId.toString());
+    }
+
+    public void appendAccessManagementDenied(UUID tenantId, UUID actorId, UUID correlationId) {
+        Objects.requireNonNull(tenantId, "tenantId");
+        Objects.requireNonNull(actorId, "actorId");
+        Objects.requireNonNull(correlationId, "correlationId");
+        if (!TransactionSynchronizationManager.isActualTransactionActive()
+                || !TransactionSynchronizationManager.hasResource(jdbcTemplate.getDataSource())) {
+            throw new IllegalStateException("Security audit requires an active transaction on its data source");
+        }
+        jdbcTemplate.update("""
+                INSERT INTO security_audit_log (id, claimed_tenant_id, actor_id, action, outcome, correlation_id)
+                VALUES (?, ?, ?, 'ACCESS_MANAGEMENT', 'DENIED', ?)
+                """, UuidCreator.getTimeOrderedEpoch().toString(), tenantId.toString(), actorId.toString(),
+                correlationId.toString());
+    }
+
     public enum Outcome { SUCCESS, DENIED, FAILURE }
 }

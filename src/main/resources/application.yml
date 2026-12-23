@@ -1,4 +1,6 @@
 spring:
+  main:
+    web-application-type: ${PLATFORM_WEB_APPLICATION_TYPE:servlet}
   application:
     name: business-platform
   datasource:
@@ -16,3 +18,8 @@ server:
   error:
     include-message: never
     include-stacktrace: never
+platform:
+  identity:
+    enabled: ${IDENTITY_ENABLED:false}
+  provisioning:
+    enabled: ${PLATFORM_PROVISIONING_ENABLED:false}

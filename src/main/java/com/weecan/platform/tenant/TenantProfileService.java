@@ -47,10 +47,13 @@ public class TenantProfileService {
                           JOIN app_user actor ON actor.id = membership.user_id AND actor.enabled = TRUE
                           JOIN tenant_module module ON module.tenant_id = membership.tenant_id
                             AND module.module_key = 'tenant' AND module.enabled = TRUE
+                          JOIN platform_module registry ON registry.module_key = module.module_key AND registry.status = 'ACTIVE'
                           JOIN membership_role assignment ON assignment.tenant_id = membership.tenant_id
                             AND assignment.user_id = membership.user_id
                           JOIN role_permission permission ON permission.tenant_id = assignment.tenant_id
                             AND permission.role_id = assignment.role_id
+                          JOIN platform_permission catalog ON catalog.permission_key = permission.permission_key
+                            AND catalog.module_key = module.module_key AND catalog.status = 'ACTIVE'
                           WHERE membership.tenant_id = tenant.id AND membership.user_id = ?
                             AND membership.active = TRUE AND permission.permission_key = 'tenant.profile.update'
                             AND permission.scope = 'ALL'
@@ -58,6 +61,11 @@ public class TenantProfileService {
                         """, name.strip(), tenantId.toString(), actorId.toString());
                 if (rows == 0) {
                     return false;
+                }
+                int profileRows = jdbcTemplate.update("UPDATE tenant_branding_profile SET display_name = ? WHERE tenant_id = ?",
+                        name.strip(), tenantId.toString());
+                if (profileRows != 1) {
+                    throw new IllegalStateException("Tenant branding profile is missing");
                 }
                 auditWriter.append(new AuditEvent(tenantId, actorId, AuditEvent.Action.TENANT_RENAMED,
                         AuditEvent.Outcome.SUCCESS, AuditEvent.ResourceType.TENANT, tenantId, correlationId));

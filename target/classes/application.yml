@@ -16,3 +16,8 @@ server:
   error:
     include-message: never
     include-stacktrace: never
+platform:
+  identity:
+    enabled: ${IDENTITY_ENABLED:false}
+  provisioning:
+    enabled: ${PLATFORM_PROVISIONING_ENABLED:false}

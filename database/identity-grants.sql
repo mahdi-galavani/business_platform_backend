@@ -4,4 +4,5 @@ GRANT SELECT (id, username, password_hash, enabled) ON business_platform.app_use
 GRANT SELECT (id, status) ON business_platform.tenant TO 'platform_identity'@'%';
 GRANT SELECT (tenant_id, user_id, active) ON business_platform.tenant_membership TO 'platform_identity'@'%';
 GRANT INSERT ON business_platform.security_audit_log TO 'platform_identity'@'%';
-GRANT SELECT, INSERT, UPDATE ON business_platform.login_rate_limit TO 'platform_identity'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON business_platform.login_rate_limit TO 'platform_identity'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON business_platform.auth_session TO 'platform_identity'@'%';
