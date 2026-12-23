@@ -1,0 +1,11 @@
+# Backend: Phase 1 در حال توسعه
+
+این پروژه برای استفاده عملیاتی، ثبت‌نام کاربر یا پرداخت آماده نیست. همه درخواست‌های HTTP عمداً مسدودند؛ احراز هویت و API هنوز پیاده‌سازی نشده‌اند. عملیات داخلی تغییر نام tenant به بررسی مجوز و ثبت موفقیت و شکست متصل است؛ هویت ورودی آن باید بعداً از context احرازشده گرفته شود. بررسی داخلی مجوز فعلاً فقط scope برابر `ALL` را پشتیبانی می‌کند. هیچ کار زمان‌بندی‌شده‌ای وجود ندارد؛ ShedLock فقط پیکربندی شده است. قرارداد و محدودیت‌های ممیزی در `../docs/AUDIT_LOG.md` است.
+
+پیش‌نیازها: JDK 25، Maven سازگار، MySQL 8.4 و متغیرهای `DATABASE_URL`، `DATABASE_USERNAME` و `DATABASE_PASSWORD`؛ URL به شکل `jdbc:mysql://localhost:3306/database_name` است. برای ساخت `mvn test` و برای اجرا `mvn spring-boot:run` را اجرا کنید. Flyway به‌صورت پیش‌فرض غیرفعال است؛ برای اجرای migration آن را با `FLYWAY_ENABLED=true` فعال و `MIGRATION_DATABASE_URL`، `MIGRATION_DATABASE_USERNAME` و `MIGRATION_DATABASE_PASSWORD` را برای حساب مجزای migration تنظیم کنید. حساب runtime نباید مجوز DDL داشته باشد. نمونه مجوزهای محدود در `database/runtime-grants.sql` است؛ نام پایگاه داده و میزبان حساب را با محیط تطبیق دهید و از حساب تازه، بدون نقش یا مجوز قبلی، استفاده و مجوزهای مؤثر را بررسی کنید. این فایل مجوزهای قبلی را حذف نمی‌کند. از secret واقعی در مخزن استفاده نکنید.
+
+آزمون ادغام migration به `MYSQL_TEST_URL`، `MYSQL_TEST_USERNAME` و `MYSQL_TEST_PASSWORD` نیاز دارد؛ آزمون عملیات و محدودیت مجوز علاوه بر آن‌ها به `MYSQL_RUNTIME_TEST_USERNAME` و `MYSQL_RUNTIME_TEST_PASSWORD` حساب محدود نیاز دارد. این آزمون‌ها migration و داده ساختگی ایجاد می‌کنند؛ فقط پایگاه داده آزمایشی مجزا و دورریختنی بدهید. بدون متغیرهای لازم آزمون مربوط skipped است، نه موفق. MySQL در این طراحی RLS بومی معادل PostgreSQL ندارد؛ جداسازی کامل هنوز باید پیاده‌سازی و آزموده شود.
+
+نسخه‌ها و وضعیت بررسی در `../docs/ARCHITECTURE_DECISIONS/001-technology.md`؛ کارهای باقی‌مانده در `../docs/HANDOFF_STATUS.md` است.
+
+هسته آزمایشی احراز هویت و زمینه مستأجر در `../docs/IDENTITY_AND_TENANT_CONTEXT.md` توضیح داده شده است؛ به Spring یا HTTP وصل نیست. آزمون ادغام آن علاوه بر `MYSQL_TEST_*` و `MYSQL_RUNTIME_TEST_*` به `MYSQL_IDENTITY_TEST_USERNAME` و `MYSQL_IDENTITY_TEST_PASSWORD` و حساب تازه با مجوزهای `database/identity-grants.sql` نیاز دارد؛ بدون آن skipped است.

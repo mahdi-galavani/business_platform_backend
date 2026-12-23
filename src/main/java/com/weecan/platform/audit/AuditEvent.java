@@ -1,0 +1,31 @@
+package com.weecan.platform.audit;
+
+import java.util.Objects;
+import java.util.UUID;
+
+public record AuditEvent(
+        UUID tenantId,
+        UUID actorId,
+        Action action,
+        Outcome outcome,
+        ResourceType resourceType,
+        UUID resourceId,
+        UUID correlationId) {
+
+    public AuditEvent {
+        Objects.requireNonNull(tenantId, "tenantId");
+        Objects.requireNonNull(action, "action");
+        Objects.requireNonNull(outcome, "outcome");
+        Objects.requireNonNull(resourceType, "resourceType");
+        Objects.requireNonNull(correlationId, "correlationId");
+    }
+
+    public enum Action {
+        MODULE_ENABLED, MODULE_DISABLED, ROLE_GRANTED, ROLE_REVOKED,
+        PERMISSION_CHANGED, LOGIN_SUCCEEDED, LOGIN_FAILED, ACCESS_DENIED, TENANT_RENAMED
+    }
+
+    public enum Outcome { SUCCESS, DENIED, FAILURE }
+
+    public enum ResourceType { TENANT, MODULE, USER, ROLE, SESSION }
+}

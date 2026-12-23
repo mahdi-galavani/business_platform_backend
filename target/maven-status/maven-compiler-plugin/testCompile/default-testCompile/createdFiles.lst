@@ -1,0 +1,12 @@
+com\weecan\platform\identity\LoginRateLimiterIntegrationTest.class
+com\weecan\platform\tenant\TenantProfileSecurityIntegrationTest.class
+com\weecan\platform\config\SecurityConfigurationTest.class
+com\weecan\platform\identity\AuthenticationIntegrationTest$1.class
+com\weecan\platform\identity\AuthenticationIntegrationTest.class
+com\weecan\platform\identity\IdentityConfigurationTest.class
+com\weecan\platform\integration\MockGatewayConfigurationTest.class
+com\weecan\platform\FoundationMigrationTest.class
+com\weecan\platform\tenant\TenantProfileSecurityIntegrationTest$1.class
+com\weecan\platform\audit\AuditWriterIntegrationTest.class
+com\weecan\platform\access\AuthorizationServiceIntegrationTest.class
+com\weecan\platform\tenant\TenantProfileSecurityIntegrationTest$2.class
