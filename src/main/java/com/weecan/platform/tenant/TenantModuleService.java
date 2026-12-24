@@ -5,10 +5,11 @@ import com.weecan.platform.audit.AuditEvent;
 import com.weecan.platform.audit.AuditWriter;
 import com.weecan.platform.audit.SecurityAuditWriter;
 import com.weecan.platform.identity.TenantContext;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -17,15 +18,15 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class TenantModuleService {
-    private final JdbcTemplate jdbc;
+    @PersistenceContext
+    private EntityManager entityManager;
     private final AuthorizationService authorization;
     private final AuditWriter audit;
     private final SecurityAuditWriter securityAudit;
     private final TransactionTemplate transaction;
 
-    public TenantModuleService(JdbcTemplate jdbc, AuthorizationService authorization, AuditWriter audit,
+    public TenantModuleService(AuthorizationService authorization, AuditWriter audit,
             SecurityAuditWriter securityAudit, PlatformTransactionManager manager) {
-        this.jdbc = jdbc;
         this.authorization = authorization;
         this.audit = audit;
         this.securityAudit = securityAudit;
@@ -39,16 +40,19 @@ public class TenantModuleService {
             recordDenied(context, correlationId);
             throw new AccessDeniedException("Operation denied");
         }
-        return jdbc.query("""
+        List<?> rows = entityManager.createNativeQuery("""
                 SELECT registry.module_key, registry.contract_version, registry.status,
                        tenant_module.enabled
                 FROM platform_module registry
                 LEFT JOIN tenant_module ON tenant_module.module_key = registry.module_key
                   AND tenant_module.tenant_id = ?
                 ORDER BY registry.module_key
-                """, (row, index) -> new ModuleView(row.getString("module_key"),
-                row.getString("contract_version"), row.getString("status"), row.getBoolean("enabled")),
-                context.tenantId().toString());
+                """).setParameter(1, context.tenantId().toString()).getResultList();
+        return rows.stream().map(value -> {
+            Object[] row = (Object[]) value;
+            return new ModuleView((String) row[0], (String) row[1], (String) row[2],
+                    row[3] != null && (Boolean) row[3]);
+        }).toList();
     }
 
     public void setEnabled(TenantContext context, String moduleKey, boolean enabled, UUID correlationId) {
@@ -66,12 +70,14 @@ public class TenantModuleService {
                         "tenant", "tenant.module.manage") || !context.mfaVerified()) {
                     return false;
                 }
-                jdbc.queryForObject("SELECT id FROM tenant WHERE id = ? FOR UPDATE",
-                        (row, index) -> row.getString(1), context.tenantId().toString());
-                RegistryModule module = jdbc.query("""
+                entityManager.createNativeQuery("SELECT id FROM tenant WHERE id = ? FOR UPDATE")
+                        .setParameter(1, context.tenantId().toString()).getSingleResult();
+                List<?> moduleRows = entityManager.createNativeQuery("""
                         SELECT module_key, status FROM platform_module WHERE module_key = ?
-                        """, (row, index) -> new RegistryModule(row.getString("module_key"), row.getString("status")),
-                        moduleKey).stream().findFirst().orElseThrow(() -> new IllegalArgumentException("Unknown module"));
+                        """).setParameter(1, moduleKey).getResultList();
+                if (moduleRows.isEmpty()) throw new IllegalArgumentException("Unknown module");
+                Object[] moduleRow = (Object[]) moduleRows.getFirst();
+                RegistryModule module = new RegistryModule((String) moduleRow[0], (String) moduleRow[1]);
                 if (!"ACTIVE".equals(module.status())) {
                     throw new IllegalArgumentException("Module is not available");
                 }
@@ -83,10 +89,11 @@ public class TenantModuleService {
                 } else {
                     ensureNoEnabledDependents(context.tenantId(), moduleKey);
                 }
-                int rows = jdbc.update("""
+                int rows = entityManager.createNativeQuery("""
                         INSERT INTO tenant_module (tenant_id, module_key, enabled) VALUES (?, ?, ?)
                         ON DUPLICATE KEY UPDATE enabled = VALUES(enabled)
-                        """, context.tenantId().toString(), moduleKey, enabled);
+                        """).setParameter(1, context.tenantId().toString()).setParameter(2, moduleKey)
+                        .setParameter(3, enabled).executeUpdate();
                 if (rows > 0) {
                     audit.append(new AuditEvent(context.tenantId(), context.actorId(),
                             enabled ? AuditEvent.Action.MODULE_ENABLED : AuditEvent.Action.MODULE_DISABLED,
@@ -104,26 +111,27 @@ public class TenantModuleService {
     }
 
     private void ensureHardDependenciesEnabled(UUID tenantId, String moduleKey) {
-        List<String> missing = jdbc.query("""
+        List<?> rows = entityManager.createNativeQuery("""
                 SELECT dependency.dependency_key FROM module_dependency dependency
                 LEFT JOIN tenant_module enabled ON enabled.tenant_id = ?
                   AND enabled.module_key = dependency.dependency_key AND enabled.enabled = TRUE
                 WHERE dependency.module_key = ? AND dependency.dependency_type = 'HARD'
                   AND enabled.module_key IS NULL
-                """, (row, index) -> row.getString(1), tenantId.toString(), moduleKey);
+                """).setParameter(1, tenantId.toString()).setParameter(2, moduleKey).getResultList();
+        List<String> missing = rows.stream().map(String.class::cast).toList();
         if (!missing.isEmpty()) {
             throw new IllegalArgumentException("Missing hard module dependencies: " + String.join(",", missing));
         }
     }
 
     private void ensureNoEnabledDependents(UUID tenantId, String moduleKey) {
-        Integer count = jdbc.queryForObject("""
+        Number count = (Number) entityManager.createNativeQuery("""
                 SELECT COUNT(*) FROM module_dependency dependency
                 JOIN tenant_module enabled ON enabled.tenant_id = ?
                   AND enabled.module_key = dependency.module_key AND enabled.enabled = TRUE
                 WHERE dependency.dependency_key = ? AND dependency.dependency_type = 'HARD'
-                """, Integer.class, tenantId.toString(), moduleKey);
-        if (count != null && count > 0) {
+                """).setParameter(1, tenantId.toString()).setParameter(2, moduleKey).getSingleResult();
+        if (count.longValue() > 0) {
             throw new IllegalArgumentException("Enabled modules depend on this module");
         }
     }

@@ -4,12 +4,13 @@ import com.weecan.platform.audit.AuditEvent;
 import com.weecan.platform.audit.AuditWriter;
 import com.weecan.platform.audit.SecurityAuditWriter;
 import com.weecan.platform.identity.TenantContext;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import java.time.DateTimeException;
 import java.time.ZoneId;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -17,14 +18,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class TenantBrandingService {
-    private final JdbcTemplate jdbc;
+    @PersistenceContext
+    private EntityManager entityManager;
     private final AuditWriter audit;
     private final SecurityAuditWriter securityAudit;
     private final TransactionTemplate transaction;
 
-    public TenantBrandingService(JdbcTemplate jdbc, AuditWriter audit, SecurityAuditWriter securityAudit,
+    public TenantBrandingService(AuditWriter audit, SecurityAuditWriter securityAudit,
             PlatformTransactionManager manager) {
-        this.jdbc = jdbc;
         this.audit = audit;
         this.securityAudit = securityAudit;
         this.transaction = new TransactionTemplate(manager);
@@ -33,14 +34,13 @@ public class TenantBrandingService {
     public BrandingProfile read(TenantContext context) {
         Objects.requireNonNull(context);
         requirePermission(context, "tenant.profile.read");
-        return jdbc.queryForObject("""
+        Object[] row = (Object[]) entityManager.createNativeQuery("""
                 SELECT display_name, legal_name, public_slug, default_locale, time_zone,
                        currency_code, logo_file_id, primary_color, accent_color
                 FROM tenant_branding_profile WHERE tenant_id = ?
-                """, (row, index) -> new BrandingProfile(row.getString("display_name"),
-                row.getString("legal_name"), row.getString("public_slug"), row.getString("default_locale"),
-                row.getString("time_zone"), row.getString("currency_code"), row.getString("logo_file_id"),
-                row.getString("primary_color"), row.getString("accent_color")), context.tenantId().toString());
+                """).setParameter(1, context.tenantId().toString()).getSingleResult();
+        return new BrandingProfile((String) row[0], (String) row[1], (String) row[2], (String) row[3],
+                (String) row[4], (String) row[5], (String) row[6], (String) row[7], (String) row[8]);
     }
 
     public void update(TenantContext context, BrandingUpdate update, UUID correlationId) {
@@ -56,16 +56,20 @@ public class TenantBrandingService {
             if (!hasPermission(context, "tenant.profile.update")) {
                 throw new AccessDeniedException("Operation denied");
             }
-            jdbc.update("UPDATE tenant SET name = ? WHERE id = ?", update.displayName().strip(),
-                    context.tenantId().toString());
-            int rows = jdbc.update("""
+            entityManager.createNativeQuery("UPDATE tenant SET name = ? WHERE id = ?")
+                    .setParameter(1, update.displayName().strip()).setParameter(2, context.tenantId().toString())
+                    .executeUpdate();
+            int rows = entityManager.createNativeQuery("""
                     UPDATE tenant_branding_profile
                     SET display_name = ?, legal_name = ?, public_slug = ?, default_locale = ?,
                         time_zone = ?, currency_code = ?, primary_color = ?, accent_color = ?
                     WHERE tenant_id = ?
-                    """, update.displayName().strip(), trimToNull(update.legalName()),
-                    trimToNull(update.publicSlug()), update.locale(), update.timeZone(), update.currencyCode(),
-                    update.primaryColor(), update.accentColor(), context.tenantId().toString());
+                    """)
+                    .setParameter(1, update.displayName().strip()).setParameter(2, trimToNull(update.legalName()))
+                    .setParameter(3, trimToNull(update.publicSlug())).setParameter(4, update.locale())
+                    .setParameter(5, update.timeZone()).setParameter(6, update.currencyCode())
+                    .setParameter(7, update.primaryColor()).setParameter(8, update.accentColor())
+                    .setParameter(9, context.tenantId().toString()).executeUpdate();
             if (rows != 1) {
                 throw new IllegalStateException("Tenant branding profile is missing");
             }
@@ -82,7 +86,7 @@ public class TenantBrandingService {
     }
 
     private boolean hasPermission(TenantContext context, String permission) {
-        Integer count = jdbc.queryForObject("""
+        Number count = (Number) entityManager.createNativeQuery("""
                 SELECT COUNT(*) FROM tenant
                 JOIN tenant_membership membership ON membership.tenant_id = tenant.id
                   AND membership.user_id = ? AND membership.active = TRUE
@@ -98,8 +102,10 @@ public class TenantBrandingService {
                 JOIN platform_permission catalog ON catalog.permission_key = permission.permission_key
                   AND catalog.module_key = module.module_key AND catalog.status = 'ACTIVE'
                 WHERE tenant.id = ? AND tenant.status = 'ACTIVE'
-                """, Integer.class, context.actorId().toString(), permission, context.tenantId().toString());
-        return count != null && count > 0;
+                """)
+                .setParameter(1, context.actorId().toString()).setParameter(2, permission)
+                .setParameter(3, context.tenantId().toString()).getSingleResult();
+        return count.longValue() > 0;
     }
 
     private static void validate(BrandingUpdate value) {

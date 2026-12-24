@@ -1,112 +1,77 @@
 package com.weecan.platform.audit;
 
 import com.github.f4b6a3.uuid.UuidCreator;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+/** Writes security events in the current Hibernate transaction. */
 @Repository
 public class SecurityAuditWriter {
-    private final JdbcTemplate jdbcTemplate;
+    @PersistenceContext
+    private EntityManager entityManager;
+    private final JdbcTemplate identityJdbc;
 
-    public SecurityAuditWriter(JdbcTemplate jdbcTemplate) {
-        this.jdbcTemplate = jdbcTemplate;
-    }
+    public SecurityAuditWriter() { this.identityJdbc = null; }
+
+    /** Temporary bridge for the separately configured identity datasource. */
+    public SecurityAuditWriter(JdbcTemplate identityJdbc) { this.identityJdbc = Objects.requireNonNull(identityJdbc); }
 
     public void appendTenantRenameFailure(UUID tenantId, UUID actorId, UUID correlationId, Outcome outcome) {
-        Objects.requireNonNull(tenantId, "tenantId");
-        Objects.requireNonNull(actorId, "actorId");
-        Objects.requireNonNull(correlationId, "correlationId");
-        Objects.requireNonNull(outcome, "outcome");
-        if (outcome == Outcome.SUCCESS) {
-            throw new IllegalArgumentException("A failed rename cannot have a successful outcome");
-        }
-        if (!TransactionSynchronizationManager.isActualTransactionActive()
-                || !TransactionSynchronizationManager.hasResource(jdbcTemplate.getDataSource())) {
-            throw new IllegalStateException("Security audit requires an active transaction on its data source");
-        }
-        jdbcTemplate.update("""
-                INSERT INTO security_audit_log (id, claimed_tenant_id, actor_id, action, outcome, correlation_id)
-                VALUES (?, ?, ?, 'TENANT_RENAMED', ?, ?)
-                """, UuidCreator.getTimeOrderedEpoch().toString(), tenantId.toString(), actorId.toString(),
-                outcome.name(), correlationId.toString());
+        Objects.requireNonNull(outcome);
+        if (outcome == Outcome.SUCCESS) throw new IllegalArgumentException("Expected failed outcome");
+        append(tenantId, actorId, correlationId, "TENANT_RENAMED", outcome);
     }
 
     public void appendAuthentication(UUID tenantId, UUID actorId, UUID correlationId, Outcome outcome) {
-        Objects.requireNonNull(tenantId, "tenantId");
-        Objects.requireNonNull(correlationId, "correlationId");
-        Objects.requireNonNull(outcome, "outcome");
-        if (!TransactionSynchronizationManager.isActualTransactionActive()
-                || !TransactionSynchronizationManager.hasResource(jdbcTemplate.getDataSource())) {
-            throw new IllegalStateException("Security audit requires an active transaction on its data source");
-        }
-        jdbcTemplate.update("""
-                INSERT INTO security_audit_log (id, claimed_tenant_id, actor_id, action, outcome, correlation_id)
-                VALUES (?, ?, ?, 'AUTHENTICATION', ?, ?)
-                """, UuidCreator.getTimeOrderedEpoch().toString(), tenantId.toString(),
-                actorId == null ? null : actorId.toString(), outcome.name(), correlationId.toString());
+        append(tenantId, actorId, correlationId, "AUTHENTICATION", outcome);
     }
 
     public void appendModuleChangeDenied(UUID tenantId, UUID actorId, UUID correlationId) {
-        Objects.requireNonNull(tenantId, "tenantId");
-        Objects.requireNonNull(actorId, "actorId");
-        Objects.requireNonNull(correlationId, "correlationId");
-        if (!TransactionSynchronizationManager.isActualTransactionActive()
-                || !TransactionSynchronizationManager.hasResource(jdbcTemplate.getDataSource())) {
-            throw new IllegalStateException("Security audit requires an active transaction on its data source");
-        }
-        jdbcTemplate.update("""
-                INSERT INTO security_audit_log (id, claimed_tenant_id, actor_id, action, outcome, correlation_id)
-                VALUES (?, ?, ?, 'MODULE_CHANGE', 'DENIED', ?)
-                """, UuidCreator.getTimeOrderedEpoch().toString(), tenantId.toString(), actorId.toString(),
-                correlationId.toString());
+        append(tenantId, actorId, correlationId, "MODULE_CHANGE", Outcome.DENIED);
     }
 
     public void appendAccessManagementDenied(UUID tenantId, UUID actorId, UUID correlationId) {
-        Objects.requireNonNull(tenantId, "tenantId");
-        Objects.requireNonNull(actorId, "actorId");
-        Objects.requireNonNull(correlationId, "correlationId");
-        if (!TransactionSynchronizationManager.isActualTransactionActive()
-                || !TransactionSynchronizationManager.hasResource(jdbcTemplate.getDataSource())) {
-            throw new IllegalStateException("Security audit requires an active transaction on its data source");
-        }
-        jdbcTemplate.update("""
-                INSERT INTO security_audit_log (id, claimed_tenant_id, actor_id, action, outcome, correlation_id)
-                VALUES (?, ?, ?, 'ACCESS_MANAGEMENT', 'DENIED', ?)
-                """, UuidCreator.getTimeOrderedEpoch().toString(), tenantId.toString(), actorId.toString(),
-                correlationId.toString());
+        append(tenantId, actorId, correlationId, "ACCESS_MANAGEMENT", Outcome.DENIED);
     }
 
     public void appendSessionRevoked(UUID tenantId, UUID actorId, UUID correlationId) {
-        Objects.requireNonNull(tenantId, "tenantId");
-        Objects.requireNonNull(correlationId, "correlationId");
-        if (!TransactionSynchronizationManager.isActualTransactionActive()
-                || !TransactionSynchronizationManager.hasResource(jdbcTemplate.getDataSource())) {
-            throw new IllegalStateException("Security audit requires an active transaction on its data source");
-        }
-        jdbcTemplate.update("""
-                INSERT INTO security_audit_log (id, claimed_tenant_id, actor_id, action, outcome, correlation_id)
-                VALUES (?, ?, ?, 'SESSION_REVOKED', 'SUCCESS', ?)
-                """, UuidCreator.getTimeOrderedEpoch().toString(), tenantId.toString(),
-                actorId == null ? null : actorId.toString(), correlationId.toString());
+        append(tenantId, actorId, correlationId, "SESSION_REVOKED", Outcome.SUCCESS);
     }
 
     public void appendMfaEvent(UUID tenantId, UUID actorId, UUID correlationId, Outcome outcome) {
-        Objects.requireNonNull(tenantId, "tenantId");
-        Objects.requireNonNull(actorId, "actorId");
-        Objects.requireNonNull(correlationId, "correlationId");
-        Objects.requireNonNull(outcome, "outcome");
-        if (!TransactionSynchronizationManager.isActualTransactionActive()
-                || !TransactionSynchronizationManager.hasResource(jdbcTemplate.getDataSource())) {
-            throw new IllegalStateException("Security audit requires an active transaction on its data source");
+        append(tenantId, actorId, correlationId, "MFA_ENROLLMENT", outcome);
+    }
+
+    private void append(UUID tenantId, UUID actorId, UUID correlationId, String action, Outcome outcome) {
+        Objects.requireNonNull(tenantId);
+        Objects.requireNonNull(correlationId);
+        Objects.requireNonNull(outcome);
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("Security audit requires an active transaction");
         }
-        jdbcTemplate.update("""
+        String id = UuidCreator.getTimeOrderedEpoch().toString();
+        String actor = actorId == null ? null : actorId.toString();
+        if (identityJdbc != null) {
+            identityJdbc.update("""
+                    INSERT INTO security_audit_log (id, claimed_tenant_id, actor_id, action, outcome, correlation_id)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """, id, tenantId.toString(), actor, action, outcome.name(), correlationId.toString());
+            return;
+        }
+        entityManager.createNativeQuery("""
                 INSERT INTO security_audit_log (id, claimed_tenant_id, actor_id, action, outcome, correlation_id)
-                VALUES (?, ?, ?, 'MFA_ENROLLMENT', ?, ?)
-                """, UuidCreator.getTimeOrderedEpoch().toString(), tenantId.toString(), actorId.toString(),
-                outcome.name(), correlationId.toString());
+                VALUES (?, ?, ?, ?, ?, ?)
+                """)
+                .setParameter(1, id)
+                .setParameter(2, tenantId.toString())
+                .setParameter(3, actor)
+                .setParameter(4, action).setParameter(5, outcome.name())
+                .setParameter(6, correlationId.toString()).executeUpdate();
     }
 
     public enum Outcome { SUCCESS, DENIED, FAILURE }

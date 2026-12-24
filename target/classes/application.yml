@@ -4,16 +4,17 @@ spring:
   application:
     name: business-platform
   datasource:
-    url: ${DATABASE_URL}
+    url: ${DATABASE_URL:jdbc:mysql://localhost:3306/business_platform}
     username: ${DATABASE_USERNAME:root}
-    password: ${DATABASE_PASSWORD}
+    password: ${DATABASE_PASSWORD:rootroot}
     hikari:
       connection-init-sql: SET time_zone = '+00:00'
+  jpa:
+    hibernate:
+      ddl-auto: ${JPA_DDL_AUTO:update}
+    open-in-view: false
   flyway:
-    enabled: ${FLYWAY_ENABLED:false}
-    url: ${MIGRATION_DATABASE_URL}
-    user: ${MIGRATION_DATABASE_USERNAME:root}
-    password: ${MIGRATION_DATABASE_PASSWORD}
+    enabled: false
 server:
   error:
     include-message: never

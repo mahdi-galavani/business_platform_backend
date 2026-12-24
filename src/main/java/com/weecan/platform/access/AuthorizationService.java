@@ -2,16 +2,19 @@ package com.weecan.platform.access;
 
 import java.util.Objects;
 import java.util.UUID;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 @Service
 public class AuthorizationService {
-    private final JdbcTemplate jdbcTemplate;
+    @PersistenceContext
+    private EntityManager entityManager;
+    private final JdbcTemplate fixtureJdbc;
 
-    public AuthorizationService(JdbcTemplate jdbcTemplate) {
-        this.jdbcTemplate = jdbcTemplate;
-    }
+    public AuthorizationService() { this.fixtureJdbc = null; }
+    public AuthorizationService(JdbcTemplate jdbcTemplate) { this.fixtureJdbc = Objects.requireNonNull(jdbcTemplate); }
 
     public boolean hasTenantWidePermission(UUID tenantId, UUID userId, String moduleKey, String permissionKey) {
         Objects.requireNonNull(tenantId, "tenantId");
@@ -21,7 +24,7 @@ public class AuthorizationService {
         if (moduleKey.isBlank() || !permissionKey.startsWith(moduleKey + ".")) {
             return false;
         }
-        var count = jdbcTemplate.queryForObject("""
+        String sql = """
                 SELECT COUNT(*) FROM tenant_membership membership
                 JOIN tenant ON tenant.id = membership.tenant_id AND tenant.status = 'ACTIVE'
                 JOIN app_user ON app_user.id = membership.user_id AND app_user.enabled = TRUE
@@ -37,7 +40,18 @@ public class AuthorizationService {
                     AND EXISTS (SELECT 1 FROM platform_permission catalog
                         WHERE catalog.permission_key = permission.permission_key
                           AND catalog.module_key = module.module_key AND catalog.status = 'ACTIVE')
-                """, Integer.class, moduleKey, tenantId.toString(), userId.toString(), permissionKey);
-        return count != null && count > 0;
+                """;
+        if (fixtureJdbc != null) {
+            Integer count = fixtureJdbc.queryForObject(sql, Integer.class, moduleKey, tenantId.toString(),
+                    userId.toString(), permissionKey);
+            return count != null && count > 0;
+        }
+        Number count = (Number) entityManager.createNativeQuery(sql)
+                .setParameter(1, moduleKey)
+                .setParameter(2, tenantId.toString())
+                .setParameter(3, userId.toString())
+                .setParameter(4, permissionKey)
+                .getSingleResult();
+        return count.longValue() > 0;
     }
 }

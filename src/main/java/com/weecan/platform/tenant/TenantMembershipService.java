@@ -6,10 +6,11 @@ import com.weecan.platform.audit.AuditWriter;
 import com.weecan.platform.audit.SecurityAuditWriter;
 import com.weecan.platform.identity.AuthSessionService;
 import com.weecan.platform.identity.TenantContext;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -18,16 +19,16 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 @ConditionalOnProperty(name = "platform.identity.enabled", havingValue = "true")
 public class TenantMembershipService {
-    private final JdbcTemplate jdbc;
+    @PersistenceContext
+    private EntityManager entityManager;
     private final AuthorizationService authorization;
     private final AuthSessionService sessions;
     private final AuditWriter audit;
     private final SecurityAuditWriter securityAudit;
     private final TransactionTemplate transaction;
 
-    public TenantMembershipService(JdbcTemplate jdbc, AuthorizationService authorization, AuthSessionService sessions,
+    public TenantMembershipService(AuthorizationService authorization, AuthSessionService sessions,
             AuditWriter audit, SecurityAuditWriter securityAudit, PlatformTransactionManager manager) {
-        this.jdbc = jdbc;
         this.authorization = authorization;
         this.sessions = sessions;
         this.audit = audit;
@@ -53,21 +54,23 @@ public class TenantMembershipService {
             if (!hasManagerPermission(context)) {
                 return false;
             }
-            jdbc.queryForObject("SELECT id FROM tenant WHERE id = ? FOR UPDATE",
-                    (row, index) -> row.getString(1), context.tenantId().toString());
-            Integer member = jdbc.queryForObject("""
+            entityManager.createNativeQuery("SELECT id FROM tenant WHERE id = ? FOR UPDATE")
+                    .setParameter(1, context.tenantId().toString()).getSingleResult();
+            Number member = (Number) entityManager.createNativeQuery("""
                     SELECT COUNT(*) FROM tenant_membership membership
                     JOIN app_user actor ON actor.id = membership.user_id AND actor.enabled = TRUE
                     WHERE membership.tenant_id = ? AND membership.user_id = ?
-                    """, Integer.class, context.tenantId().toString(), userId.toString());
-            if (member == null || member != 1) {
+                    """).setParameter(1, context.tenantId().toString()).setParameter(2, userId.toString())
+                    .getSingleResult();
+            if (member.intValue() != 1) {
                 throw new IllegalArgumentException("Member not found");
             }
             if (!active && isTenantAdministrator(context.tenantId(), userId) && activeAdminCount(context.tenantId(), userId) == 0) {
                 throw new IllegalArgumentException("The last tenant administrator cannot be disabled");
             }
-            int rows = jdbc.update("UPDATE tenant_membership SET active = ? WHERE tenant_id = ? AND user_id = ? AND active <> ?",
-                    active, context.tenantId().toString(), userId.toString(), active);
+            int rows = entityManager.createNativeQuery("UPDATE tenant_membership SET active = ? WHERE tenant_id = ? AND user_id = ? AND active <> ?")
+                    .setParameter(1, active).setParameter(2, context.tenantId().toString())
+                    .setParameter(3, userId.toString()).setParameter(4, active).executeUpdate();
             if (rows > 0) {
                 audit.append(new AuditEvent(context.tenantId(), context.actorId(),
                         active ? AuditEvent.Action.MEMBERSHIP_ENABLED : AuditEvent.Action.MEMBERSHIP_DISABLED,
@@ -82,16 +85,16 @@ public class TenantMembershipService {
     }
 
     private boolean isTenantAdministrator(UUID tenantId, UUID userId) {
-        Integer count = jdbc.queryForObject("""
+        Number count = (Number) entityManager.createNativeQuery("""
                 SELECT COUNT(*) FROM membership_role assignment
                 JOIN tenant_role role ON role.tenant_id = assignment.tenant_id AND role.id = assignment.role_id
                 WHERE assignment.tenant_id = ? AND assignment.user_id = ? AND role.role_key = 'tenant_admin'
-                """, Integer.class, tenantId.toString(), userId.toString());
-        return count != null && count > 0;
+                """).setParameter(1, tenantId.toString()).setParameter(2, userId.toString()).getSingleResult();
+        return count.longValue() > 0;
     }
 
     private int activeAdminCount(UUID tenantId, UUID excludedUserId) {
-        Integer count = jdbc.queryForObject("""
+        Number count = (Number) entityManager.createNativeQuery("""
                 SELECT COUNT(DISTINCT membership.user_id) FROM tenant_membership membership
                 JOIN app_user ON app_user.id = membership.user_id AND app_user.enabled = TRUE
                 JOIN membership_role assignment ON assignment.tenant_id = membership.tenant_id
@@ -99,8 +102,8 @@ public class TenantMembershipService {
                 JOIN tenant_role role ON role.tenant_id = assignment.tenant_id AND role.id = assignment.role_id
                   AND role.role_key = 'tenant_admin'
                 WHERE membership.tenant_id = ? AND membership.active = TRUE AND membership.user_id <> ?
-                """, Integer.class, tenantId.toString(), excludedUserId.toString());
-        return count == null ? 0 : count;
+                """).setParameter(1, tenantId.toString()).setParameter(2, excludedUserId.toString()).getSingleResult();
+        return count.intValue();
     }
 
     private boolean hasManagerPermission(TenantContext context) {
