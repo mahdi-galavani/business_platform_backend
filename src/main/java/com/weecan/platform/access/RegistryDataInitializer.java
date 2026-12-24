@@ -38,6 +38,8 @@ public class RegistryDataInitializer implements ApplicationRunner {
             new String[]{"tenant.module.read", "tenant", "Read tenant module configuration"},
             new String[]{"tenant.module.manage", "tenant", "Enable and disable tenant modules"},
             new String[]{"tenant.access.manage", "tenant", "Manage tenant roles and memberships"},
+            new String[]{"cms.page.read", "cms", "Read tenant website pages"},
+            new String[]{"cms.page.manage", "cms", "Manage and publish tenant website pages"},
             new String[]{"settings.read", "settings", "Read tenant settings"});
 
     private static final List<String[]> DEPENDENCIES = List.of(

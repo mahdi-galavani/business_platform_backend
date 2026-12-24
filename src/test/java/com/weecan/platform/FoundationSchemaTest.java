@@ -19,6 +19,15 @@ class FoundationSchemaTest {
                 "Set MYSQL_TEST_* to an isolated disposable MySQL database");
         TestSchema.apply(new org.springframework.jdbc.datasource.DriverManagerDataSource(url, username, password));
         try (var connection = DriverManager.getConnection(url, username, password); var statement = connection.createStatement()) {
+                try (var cmsSchema = connection.prepareStatement("""
+                        SELECT COUNT(*) FROM information_schema.tables
+                        WHERE table_schema = DATABASE() AND table_name = 'cms_page'
+                        """)) {
+                    try (var result = cmsSchema.executeQuery()) {
+                        assertThat(result.next()).isTrue();
+                        assertThat(result.getInt(1)).isEqualTo(1);
+                    }
+                }
                 var firstTenant = UUID.randomUUID();
                 var secondTenant = UUID.randomUUID();
                 var user = UUID.randomUUID();

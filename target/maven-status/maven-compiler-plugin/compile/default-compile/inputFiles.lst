@@ -9,6 +9,9 @@ D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\a
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\audit\SecurityAuditEntity.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\audit\SecurityAuditWriter.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\BusinessPlatformApplication.java
+D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\cms\CmsController.java
+D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\cms\CmsPublicPageCache.java
+D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\cms\CmsService.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\config\ApiExceptionHandler.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\config\HealthController.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\config\PersistenceUnitFactory.java

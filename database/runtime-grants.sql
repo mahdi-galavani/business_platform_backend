@@ -26,6 +26,7 @@ GRANT SELECT (tenant_id, display_name, legal_name, public_slug, default_locale, 
       UPDATE (display_name, legal_name, public_slug, default_locale, time_zone,
               currency_code, primary_color, accent_color)
     ON business_platform.tenant_branding_profile TO 'platform_runtime'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON business_platform.cms_page TO 'platform_runtime'@'%';
 GRANT INSERT ON business_platform.audit_log TO 'platform_runtime'@'%';
 GRANT INSERT ON business_platform.security_audit_log TO 'platform_runtime'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE ON business_platform.shedlock TO 'platform_runtime'@'%';

@@ -3,6 +3,7 @@ com\weecan\platform\integration\MockGatewayConfiguration.class
 com\weecan\platform\access\PlatformPermissionEntity.class
 com\weecan\platform\tenant\TenantModuleService$RegistryModule.class
 com\weecan\platform\tenant\TenantBrandingController.class
+com\weecan\platform\cms\CmsService.class
 com\weecan\platform\tenant\TenantBrandingService$BrandingProfile.class
 com\weecan\platform\tenant\ProvisioningConfiguration.class
 com\weecan\platform\identity\AuthenticationService.class
@@ -18,6 +19,7 @@ com\weecan\platform\audit\AuditLogEntity$AuditLogId.class
 com\weecan\platform\tenant\TenantAccessController$CreatedRole.class
 com\weecan\platform\BusinessPlatformApplication.class
 com\weecan\platform\tenant\TenantInvitationEntity.class
+com\weecan\platform\cms\CmsService$SitemapPage.class
 com\weecan\platform\tenant\TenantAccessService$RoleView.class
 com\weecan\platform\tenant\TenantBrandingEntity.class
 com\weecan\platform\tenant\RolePermissionEntity$RolePermissionId.class
@@ -28,11 +30,13 @@ com\weecan\platform\tenant\RolePermissionEntity.class
 com\weecan\platform\identity\MfaController$ConfirmationRequest.class
 com\weecan\platform\tenant\TenantBrandingService.class
 com\weecan\platform\integration\NotificationGateway.class
+com\weecan\platform\cms\CmsPublicPageCache$1.class
 com\weecan\platform\audit\AuditEvent$Outcome.class
 com\weecan\platform\identity\LoginRateLimitEntity.class
 com\weecan\platform\config\PersistenceUnitFactory.class
 com\weecan\platform\identity\TotpMfaService$Encrypted.class
 com\weecan\platform\tenant\TenantProvisioningRunner.class
+com\weecan\platform\cms\CmsPublicPageCache.class
 com\weecan\platform\access\PlatformModuleEntity.class
 com\weecan\platform\tenant\TenantModuleService$ModuleView.class
 com\weecan\platform\tenant\TenantRoleEntity.class
@@ -41,11 +45,14 @@ com\weecan\platform\tenant\TenantModuleService.class
 com\weecan\platform\tenant\TenantModuleEntity.class
 com\weecan\platform\tenant\TenantEntity.class
 com\weecan\platform\audit\SecurityAuditWriter$Outcome.class
+com\weecan\platform\cms\CmsController.class
+com\weecan\platform\cms\CmsService$PageInput.class
 com\weecan\platform\identity\AuthenticationService$Account.class
 com\weecan\platform\tenant\TenantMembershipService.class
 com\weecan\platform\identity\TotpMfaService$Pending.class
 com\weecan\platform\audit\SecurityAuditWriter.class
 com\weecan\platform\tenant\TenantModuleController$ModuleState.class
+com\weecan\platform\cms\CmsService$PublicSite.class
 com\weecan\platform\identity\AuthSessionService$IssuedSession.class
 com\weecan\platform\identity\LoginRateLimiter.class
 com\weecan\platform\config\HealthController.class
@@ -53,6 +60,7 @@ com\weecan\platform\identity\BearerTenantContextFilter.class
 com\weecan\platform\audit\AuditEvent$ResourceType.class
 com\weecan\platform\tenant\TenantModuleController.class
 com\weecan\platform\tenant\TenantProvisioningService$ProvisioningRequest.class
+com\weecan\platform\cms\CmsPublicPageCache$CacheEntry.class
 com\weecan\platform\integration\PaymentGateway$PaymentResult.class
 com\weecan\platform\tenant\TenantModuleEntity$TenantModuleId.class
 com\weecan\platform\integration\NotificationGateway$NotificationResult.class
@@ -75,6 +83,7 @@ com\weecan\platform\identity\InvitationAcceptanceController$AcceptanceRequest.cl
 com\weecan\platform\identity\MfaController$EnrollmentResponse.class
 com\weecan\platform\tenant\MembershipRoleEntity.class
 com\weecan\platform\audit\AuditEvent$Action.class
+com\weecan\platform\cms\CmsService$PublicPage.class
 com\weecan\platform\tenant\TenantBrandingService$BrandingUpdate.class
 com\weecan\platform\identity\TotpMfaService.class
 com\weecan\platform\audit\AuditEvent.class
@@ -83,13 +92,16 @@ com\weecan\platform\tenant\TenantAccessService.class
 com\weecan\platform\config\SecurityConfiguration.class
 com\weecan\platform\tenant\TenantMembershipEntity.class
 com\weecan\platform\tenant\TenantInvitationService$Invitation.class
+com\weecan\platform\cms\CmsService$SitemapTenant.class
 com\weecan\platform\tenant\TenantInvitationService$IssuedInvitation.class
 com\weecan\platform\config\ApiExceptionHandler.class
 com\weecan\platform\tenant\TenantRoleEntity$TenantRoleId.class
 com\weecan\platform\tenant\TenantAccessController$RoleRequest.class
 com\weecan\platform\access\ModuleDependencyEntity.class
 com\weecan\platform\tenant\MembershipRoleEntity$MembershipRoleId.class
+com\weecan\platform\cms\CmsService$PublicPageSummary.class
 com\weecan\platform\tenant\TenantProvisioningService.class
+com\weecan\platform\cms\CmsService$ManagedPage.class
 com\weecan\platform\identity\MfaController.class
 com\weecan\platform\tenant\TenantMembershipEntity$MembershipId.class
 com\weecan\platform\identity\AuthenticationController$LoginResponse.class

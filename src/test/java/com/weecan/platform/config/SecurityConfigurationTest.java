@@ -45,6 +45,12 @@ class SecurityConfigurationTest {
         mockMvc.perform(get("/any-path").with(user("test-user"))).andExpect(status().isForbidden());
     }
 
+    @Test
+    void allowsAnonymousPublicWebsiteAndRobotsReads() throws Exception {
+        mockMvc.perform(get("/api/v1/public/demo/pages")).andExpect(status().isOk());
+        mockMvc.perform(get("/robots.txt")).andExpect(status().isOk());
+    }
+
     @Configuration(proxyBeanMethods = false)
     @EnableWebMvc
     @Import(SecurityConfiguration.class)
@@ -61,5 +67,11 @@ class SecurityConfigurationTest {
         String probe() {
             return "ok";
         }
+
+        @GetMapping("/api/v1/public/demo/pages")
+        String publicProbe() { return "[]"; }
+
+        @GetMapping("/robots.txt")
+        String robots() { return "User-agent: *"; }
     }
 }

@@ -2,6 +2,7 @@ com\weecan\platform\FoundationSchemaTest.class
 com\weecan\platform\identity\IdentityConfigurationTest.class
 com\weecan\platform\tenant\TenantProfileSecurityIntegrationTest$1.class
 com\weecan\platform\access\AuthorizationServiceIntegrationTest.class
+com\weecan\platform\cms\CmsPublicPageCacheTest.class
 com\weecan\platform\config\SecurityConfigurationTest$ProbeController.class
 com\weecan\platform\config\SecurityConfigurationTest.class
 com\weecan\platform\identity\LoginRateLimiterIntegrationTest.class

@@ -18,6 +18,8 @@ server:
     include-message: never
     include-stacktrace: never
 platform:
+  public:
+    base-url: ${PLATFORM_PUBLIC_BASE_URL:http://localhost:8080}
   identity:
     enabled: ${IDENTITY_ENABLED:false}
     mfa-encryption-key: ${IDENTITY_MFA_ENCRYPTION_KEY:}
