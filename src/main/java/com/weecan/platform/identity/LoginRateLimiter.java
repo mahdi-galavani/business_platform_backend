@@ -11,16 +11,20 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /** تلاش‌های ناموفق ورود را محدود می‌کند تا از حدس‌زدن گذرواژه جلوگیری شود. */
 public final class LoginRateLimiter {
-    private final JdbcTemplate jdbc;
+    private final IdentityQueries queries;
     private final TransactionTemplate transaction;
     private final int accountLimit;
     private final int globalLimit;
 
     public LoginRateLimiter(JdbcTemplate jdbc, PlatformTransactionManager manager, int accountLimit, int globalLimit) {
+        this(new IdentityQueries(jdbc), manager, accountLimit, globalLimit);
+    }
+
+    public LoginRateLimiter(IdentityQueries queries, PlatformTransactionManager manager, int accountLimit, int globalLimit) {
         if (accountLimit < 1 || globalLimit < accountLimit) {
             throw new IllegalArgumentException("Invalid login rate limits");
         }
-        this.jdbc = jdbc;
+        this.queries = queries;
         this.transaction = new TransactionTemplate(manager);
         this.accountLimit = accountLimit;
         this.globalLimit = globalLimit;
@@ -43,7 +47,7 @@ public final class LoginRateLimiter {
     }
 
     private int increment(String bucket) {
-        jdbc.update("""
+        queries.update("""
                 INSERT INTO login_rate_limit (bucket_key, window_started_at, attempt_count)
                 VALUES (?, CURRENT_TIMESTAMP(6), 1)
                 ON DUPLICATE KEY UPDATE
@@ -52,7 +56,7 @@ public final class LoginRateLimiter {
                   window_started_at = IF(window_started_at <= CURRENT_TIMESTAMP(6) - INTERVAL 15 MINUTE,
                       CURRENT_TIMESTAMP(6), window_started_at)
                 """, bucket);
-        return jdbc.queryForObject("SELECT attempt_count FROM login_rate_limit WHERE bucket_key = ?", Integer.class, bucket);
+        return ((Number) queries.scalar("SELECT attempt_count FROM login_rate_limit WHERE bucket_key = ?", bucket)).intValue();
     }
 
     private static String key(String value) {

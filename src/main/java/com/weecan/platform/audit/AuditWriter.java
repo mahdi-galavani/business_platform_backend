@@ -15,14 +15,22 @@ public class AuditWriter {
     @PersistenceContext
     private EntityManager entityManager;
     private final JdbcTemplate provisioningJdbc;
+    private final EntityManager provisioningEntityManager;
 
     public AuditWriter() {
         this.provisioningJdbc = null;
+        this.provisioningEntityManager = null;
     }
 
     /** Dedicated one-shot provisioning still uses its isolated datasource until that unit is migrated. */
     public AuditWriter(JdbcTemplate provisioningJdbc) {
         this.provisioningJdbc = Objects.requireNonNull(provisioningJdbc);
+        this.provisioningEntityManager = null;
+    }
+
+    public AuditWriter(EntityManager provisioningEntityManager) {
+        this.provisioningJdbc = null;
+        this.provisioningEntityManager = Objects.requireNonNull(provisioningEntityManager);
     }
 
     public UUID append(AuditEvent event) {
@@ -42,7 +50,8 @@ public class AuditWriter {
                     event.outcome().name(), event.resourceType().name(), resourceId, event.correlationId().toString());
             return eventId;
         }
-        entityManager.createNativeQuery("""
+        EntityManager target = provisioningEntityManager != null ? provisioningEntityManager : entityManager;
+        target.createNativeQuery("""
                 INSERT INTO audit_log
                     (tenant_id, id, actor_id, action, outcome, resource_type, resource_id, correlation_id)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)

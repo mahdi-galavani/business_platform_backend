@@ -3,6 +3,7 @@ package com.weecan.platform.tenant;
 import com.github.f4b6a3.uuid.UuidCreator;
 import com.weecan.platform.audit.AuditEvent;
 import com.weecan.platform.audit.AuditWriter;
+import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import java.util.UUID;
@@ -15,11 +16,20 @@ import org.springframework.transaction.support.TransactionTemplate;
 final class TenantProvisioningService {
     private static final BCryptPasswordEncoder PASSWORD_ENCODER = new BCryptPasswordEncoder(12);
     private final JdbcTemplate jdbc;
+    private final EntityManager entityManager;
     private final AuditWriter audit;
     private final TransactionTemplate transaction;
 
     TenantProvisioningService(JdbcTemplate jdbc, AuditWriter audit, PlatformTransactionManager manager) {
         this.jdbc = jdbc;
+        this.entityManager = null;
+        this.audit = audit;
+        this.transaction = new TransactionTemplate(manager);
+    }
+
+    TenantProvisioningService(EntityManager entityManager, AuditWriter audit, PlatformTransactionManager manager) {
+        this.jdbc = null;
+        this.entityManager = Objects.requireNonNull(entityManager);
         this.audit = audit;
         this.transaction = new TransactionTemplate(manager);
     }
@@ -32,42 +42,50 @@ final class TenantProvisioningService {
         UUID roleId = UuidCreator.getTimeOrderedEpoch();
         String passwordHash = PASSWORD_ENCODER.encode(request.initialAdminPassword());
         transaction.executeWithoutResult(status -> {
-            jdbc.update("INSERT INTO tenant (id, name, status) VALUES (?, ?, 'ACTIVE')",
+            update("INSERT INTO tenant (id, name, status) VALUES (?, ?, 'ACTIVE')",
                     tenantId.toString(), request.displayName().strip());
-            jdbc.update("""
+            update("""
                     INSERT INTO tenant_branding_profile (tenant_id, display_name, legal_name, public_slug,
                         default_locale, time_zone, currency_code)
                     VALUES (?, ?, ?, ?, ?, ?, ?)
                     """, tenantId.toString(), request.displayName().strip(), trimToNull(request.legalName()),
                     trimToNull(request.publicSlug()), request.locale(), request.timeZone(), request.currencyCode());
-            jdbc.update("INSERT INTO app_user (id, username, password_hash) VALUES (?, ?, ?)",
+            update("INSERT INTO app_user (id, username, password_hash) VALUES (?, ?, ?)",
                     userId.toString(), request.initialAdminUsername().strip(), passwordHash);
-            jdbc.update("INSERT INTO tenant_membership (tenant_id, user_id, active) VALUES (?, ?, TRUE)",
+            update("INSERT INTO tenant_membership (tenant_id, user_id, active) VALUES (?, ?, TRUE)",
                     tenantId.toString(), userId.toString());
-            jdbc.update("INSERT INTO tenant_role (tenant_id, id, role_key) VALUES (?, ?, 'tenant_admin')",
+            update("INSERT INTO tenant_role (tenant_id, id, role_key) VALUES (?, ?, 'tenant_admin')",
                     tenantId.toString(), roleId.toString());
-            jdbc.update("INSERT INTO membership_role (tenant_id, user_id, role_id) VALUES (?, ?, ?)",
+            update("INSERT INTO membership_role (tenant_id, user_id, role_id) VALUES (?, ?, ?)",
                     tenantId.toString(), userId.toString(), roleId.toString());
-            jdbc.batchUpdate("""
-                    INSERT INTO role_permission (tenant_id, role_id, permission_key, scope)
-                    VALUES (?, ?, ?, 'ALL')
-                    """, java.util.List.of(
-                    new Object[] { tenantId.toString(), roleId.toString(), "tenant.profile.read" },
-                    new Object[] { tenantId.toString(), roleId.toString(), "tenant.profile.update" },
-                    new Object[] { tenantId.toString(), roleId.toString(), "tenant.module.read" },
-                    new Object[] { tenantId.toString(), roleId.toString(), "tenant.module.manage" },
-                    new Object[] { tenantId.toString(), roleId.toString(), "tenant.access.manage" }));
-            jdbc.batchUpdate("""
-                    INSERT INTO tenant_module (tenant_id, module_key, enabled) VALUES (?, ?, TRUE)
-                    """, java.util.List.of(
-                    new Object[] { tenantId.toString(), "tenant" },
-                    new Object[] { tenantId.toString(), "identity" },
-                    new Object[] { tenantId.toString(), "audit" },
-                    new Object[] { tenantId.toString(), "settings" }));
+            for (String permission : java.util.List.of("tenant.profile.read", "tenant.profile.update",
+                    "tenant.module.read", "tenant.module.manage", "tenant.access.manage")) {
+                update("INSERT INTO role_permission (tenant_id, role_id, permission_key, scope) VALUES (?, ?, ?, 'ALL')",
+                        tenantId.toString(), roleId.toString(), permission);
+            }
+            for (String module : java.util.List.of("tenant", "identity", "audit", "settings")) {
+                update("INSERT INTO tenant_module (tenant_id, module_key, enabled) VALUES (?, ?, TRUE)",
+                        tenantId.toString(), module);
+            }
             audit.append(new AuditEvent(tenantId, null, AuditEvent.Action.TENANT_CREATED,
                     AuditEvent.Outcome.SUCCESS, AuditEvent.ResourceType.TENANT, tenantId, correlationId));
         });
         return tenantId;
+    }
+
+    private int update(String sql, Object... parameters) {
+        if (jdbc != null) {
+            Object[] normalized = parameters.clone();
+            for (int i = 0; i < normalized.length; i++) {
+                if (normalized[i] instanceof java.time.Instant instant) {
+                    normalized[i] = java.sql.Timestamp.from(instant);
+                }
+            }
+            return jdbc.update(sql, normalized);
+        }
+        var query = entityManager.createNativeQuery(sql);
+        for (int i = 0; i < parameters.length; i++) query.setParameter(i + 1, parameters[i]);
+        return query.executeUpdate();
     }
 
     private static void validate(ProvisioningRequest request) {

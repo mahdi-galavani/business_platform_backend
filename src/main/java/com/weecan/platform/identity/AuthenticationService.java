@@ -5,7 +5,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Instant;
-import java.sql.Timestamp;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Objects;
@@ -19,7 +18,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /** اعتبارنامه و عضویت را بررسی می‌کند، نشست می‌سازد یا باطل می‌کند و ورود و MFA را ممیزی می‌کند. */
 public final class AuthenticationService {
-    private final JdbcTemplate jdbc;
+    private final IdentityQueries queries;
     private final SecurityAuditWriter audit;
     private final TransactionTemplate transaction;
     private final LoginRateLimiter limiter;
@@ -29,15 +28,20 @@ public final class AuthenticationService {
     private final String dummyHash = encoder.encode(UUID.randomUUID().toString());
 
     public AuthenticationService(JdbcTemplate jdbc, SecurityAuditWriter audit, PlatformTransactionManager manager) {
-        this(jdbc, audit, manager, new TotpMfaService(jdbc, null));
+        this(new IdentityQueries(jdbc), audit, manager, new TotpMfaService(jdbc, null));
     }
 
     public AuthenticationService(JdbcTemplate jdbc, SecurityAuditWriter audit, PlatformTransactionManager manager,
             TotpMfaService mfa) {
-        this.jdbc = jdbc;
+        this(new IdentityQueries(jdbc), audit, manager, mfa);
+    }
+
+    public AuthenticationService(IdentityQueries queries, SecurityAuditWriter audit, PlatformTransactionManager manager,
+            TotpMfaService mfa) {
+        this.queries = Objects.requireNonNull(queries);
         this.audit = audit;
         this.transaction = new TransactionTemplate(manager);
-        this.limiter = new LoginRateLimiter(jdbc, manager, 10, 3000);
+        this.limiter = new LoginRateLimiter(queries, manager, 10, 3000);
         this.mfa = mfa;
     }
 
@@ -59,10 +63,10 @@ public final class AuthenticationService {
         boolean validInput = username != null && !username.isBlank() && username.length() <= 200
                 && username.matches("[a-zA-Z0-9._@+\\-]{1,200}")
                 && password != null && password.getBytes(StandardCharsets.UTF_8).length <= 72;
-        var accounts = validInput ? jdbc.query("""
+        var accounts = validInput ? queries.rows("""
                 SELECT id, password_hash, enabled FROM app_user WHERE username = ?
-                """, (result, row) -> new Account(UUID.fromString(result.getString("id")),
-                    result.getString("password_hash"), result.getBoolean("enabled")), username) : java.util.List.<Account>of();
+                """, username).stream().map(row -> new Account(UUID.fromString((String) row[0]),
+                    (String) row[1], Boolean.TRUE.equals(row[2]))).toList() : java.util.List.<Account>of();
         Account account = accounts.isEmpty() ? null : accounts.getFirst();
         boolean validHash = account != null && account.passwordHash() != null
                 && account.passwordHash().matches("\\$2[aby]\\$12\\$[./A-Za-z0-9]{53}");
@@ -107,10 +111,10 @@ public final class AuthenticationService {
         boolean validInput = username != null && !username.isBlank() && username.length() <= 200
                 && username.matches("[a-zA-Z0-9._@+\\-]{1,200}")
                 && password != null && password.getBytes(StandardCharsets.UTF_8).length <= 72;
-        var accounts = validInput ? jdbc.query("""
+        var accounts = validInput ? queries.rows("""
                 SELECT id, password_hash, enabled FROM app_user WHERE username = ?
-                """, (result, row) -> new Account(UUID.fromString(result.getString("id")),
-                result.getString("password_hash"), result.getBoolean("enabled")), username) : java.util.List.<Account>of();
+                """, username).stream().map(row -> new Account(UUID.fromString((String) row[0]),
+                (String) row[1], Boolean.TRUE.equals(row[2]))).toList() : java.util.List.<Account>of();
         Account account = accounts.isEmpty() ? null : accounts.getFirst();
         boolean validHash = account != null && account.passwordHash() != null
                 && account.passwordHash().matches("\\$2[aby]\\$12\\$[./A-Za-z0-9]{53}");
@@ -135,20 +139,20 @@ public final class AuthenticationService {
         random.nextBytes(bytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         Instant expires = Instant.now().plusSeconds(durationSeconds);
-        jdbc.update("""
+        transaction.executeWithoutResult(status -> queries.update("""
                 INSERT INTO auth_session (token_hash, tenant_id, user_id, expires_at, mfa_verified)
                 VALUES (?, ?, ?, ?, ?)
                 """, sessionHash(token), context.tenantId().toString(), context.actorId().toString(),
-                Timestamp.from(expires), context.mfaVerified());
+                expires, context.mfaVerified()));
         return new AuthSessionService.IssuedSession(token, context, expires);
     }
 
     TenantContext resolveSession(String token) {
-        var rows = jdbc.query("""
+        var rows = queries.rows("""
                 SELECT tenant_id, user_id, mfa_verified FROM auth_session
                 WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > CURRENT_TIMESTAMP(6)
-                """, (row, index) -> new TenantContext(UUID.fromString(row.getString("tenant_id")),
-                UUID.fromString(row.getString("user_id")), row.getBoolean("mfa_verified")), sessionHash(token));
+                """, sessionHash(token)).stream().map(row -> new TenantContext(UUID.fromString((String) row[0]),
+                UUID.fromString((String) row[1]), Boolean.TRUE.equals(row[2]))).toList();
         if (rows.size() != 1 || !isActive(rows.getFirst())) {
             return null;
         }
@@ -156,15 +160,16 @@ public final class AuthenticationService {
     }
 
     void revokeSession(String token) {
-        jdbc.update("UPDATE auth_session SET revoked_at = CURRENT_TIMESTAMP(6) WHERE token_hash = ? AND revoked_at IS NULL",
-                sessionHash(token));
+        transaction.executeWithoutResult(status -> queries.update(
+                "UPDATE auth_session SET revoked_at = CURRENT_TIMESTAMP(6) WHERE token_hash = ? AND revoked_at IS NULL",
+                sessionHash(token)));
     }
 
     public void revokeSession(String token, TenantContext context, UUID correlationId) {
         Objects.requireNonNull(context);
         Objects.requireNonNull(correlationId);
         transaction.executeWithoutResult(status -> {
-            int rows = jdbc.update("""
+            int rows = queries.update("""
                     UPDATE auth_session SET revoked_at = CURRENT_TIMESTAMP(6)
                     WHERE token_hash = ? AND tenant_id = ? AND user_id = ? AND revoked_at IS NULL
                     """, sessionHash(token), context.tenantId().toString(), context.actorId().toString());
@@ -179,7 +184,7 @@ public final class AuthenticationService {
         Objects.requireNonNull(userId);
         Objects.requireNonNull(correlationId);
         transaction.executeWithoutResult(status -> {
-            int rows = jdbc.update("""
+            int rows = queries.update("""
                     UPDATE auth_session SET revoked_at = CURRENT_TIMESTAMP(6)
                     WHERE tenant_id = ? AND user_id = ? AND revoked_at IS NULL
                     """, tenantId.toString(), userId.toString());
@@ -191,17 +196,17 @@ public final class AuthenticationService {
 
     public void cleanupExpiredState() {
         transaction.executeWithoutResult(status -> {
-            jdbc.update("""
+            queries.update("""
                     DELETE FROM auth_session
                     WHERE expires_at < CURRENT_TIMESTAMP(6) - INTERVAL 1 DAY
                        OR revoked_at < CURRENT_TIMESTAMP(6) - INTERVAL 1 DAY
                     """);
-            jdbc.update("DELETE FROM login_rate_limit WHERE window_started_at < CURRENT_TIMESTAMP(6) - INTERVAL 1 DAY");
+            queries.update("DELETE FROM login_rate_limit WHERE window_started_at < CURRENT_TIMESTAMP(6) - INTERVAL 1 DAY");
         });
     }
 
     public void checkDatabase() {
-        jdbc.queryForObject("SELECT 1", Integer.class);
+        queries.scalar("SELECT 1");
     }
 
     public String beginMfaEnrollment(TenantContext context, String currentPassword, UUID correlationId) {
@@ -210,10 +215,10 @@ public final class AuthenticationService {
         if (!mfa.isAvailable()) {
             throw new IllegalStateException("MFA encryption key is not configured");
         }
-        var accounts = jdbc.query("""
+        var accounts = queries.rows("""
                 SELECT username, password_hash, enabled FROM app_user WHERE id = ?
-                """, (row, index) -> new Account(context.actorId(), row.getString("password_hash"), row.getBoolean("enabled"),
-                row.getString("username")), context.actorId().toString());
+                """, context.actorId().toString()).stream().map(row -> new Account(context.actorId(),
+                (String) row[1], Boolean.TRUE.equals(row[2]), (String) row[0])).toList();
         Account account = accounts.isEmpty() ? null : accounts.getFirst();
         if (account != null && mfa.isEnabled(account.id())) {
             throw new IllegalArgumentException("MFA is already enabled");
@@ -239,8 +244,8 @@ public final class AuthenticationService {
     public boolean confirmMfaEnrollment(TenantContext context, String code, UUID correlationId) {
         Objects.requireNonNull(context);
         Objects.requireNonNull(correlationId);
-        String username = jdbc.query("SELECT username FROM app_user WHERE id = ? AND enabled = TRUE",
-                (row, index) -> row.getString(1), context.actorId().toString()).stream().findFirst().orElse(null);
+        String username = queries.rows("SELECT username FROM app_user WHERE id = ? AND enabled = TRUE",
+                context.actorId().toString()).stream().findFirst().map(row -> (String) row[0]).orElse(null);
         if (username == null || !limiter.acquire(username)) {
             return false;
         }
@@ -248,9 +253,9 @@ public final class AuthenticationService {
             return false;
         }
         transaction.executeWithoutResult(status -> {
-            var tenantIds = jdbc.query("SELECT DISTINCT tenant_id FROM auth_session WHERE user_id = ? AND revoked_at IS NULL",
-                    (row, index) -> UUID.fromString(row.getString(1)), context.actorId().toString());
-            jdbc.update("UPDATE auth_session SET revoked_at = CURRENT_TIMESTAMP(6) WHERE user_id = ? AND revoked_at IS NULL",
+            var tenantIds = queries.rows("SELECT DISTINCT tenant_id FROM auth_session WHERE user_id = ? AND revoked_at IS NULL",
+                    context.actorId().toString()).stream().map(row -> UUID.fromString((String) row[0])).toList();
+            queries.update("UPDATE auth_session SET revoked_at = CURRENT_TIMESTAMP(6) WHERE user_id = ? AND revoked_at IS NULL",
                     context.actorId().toString());
             for (UUID tenantId : tenantIds) {
                 audit.appendSessionRevoked(tenantId, context.actorId(), correlationId);
@@ -270,13 +275,13 @@ public final class AuthenticationService {
     }
 
     private boolean isActiveMembership(UUID tenantId, UUID actorId) {
-        Integer count = jdbc.queryForObject("""
+        Number count = (Number) queries.scalar("""
                 SELECT COUNT(*) FROM tenant_membership membership
                 JOIN tenant ON tenant.id = membership.tenant_id AND tenant.status = 'ACTIVE'
                 JOIN app_user ON app_user.id = membership.user_id AND app_user.enabled = TRUE
                 WHERE membership.tenant_id = ? AND membership.user_id = ? AND membership.active = TRUE
-                """, Integer.class, tenantId.toString(), actorId.toString());
-        return count != null && count == 1;
+                """, tenantId.toString(), actorId.toString());
+        return count.longValue() == 1;
     }
 
     private record Account(UUID id, String passwordHash, boolean enabled, String username) {

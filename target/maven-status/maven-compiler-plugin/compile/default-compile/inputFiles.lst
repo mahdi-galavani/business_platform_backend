@@ -11,6 +11,8 @@ D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\a
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\BusinessPlatformApplication.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\config\ApiExceptionHandler.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\config\HealthController.java
+D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\config\PersistenceUnitFactory.java
+D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\config\PrimaryPersistenceConfiguration.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\config\SchedulingConfiguration.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\config\SecurityConfiguration.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\config\ShedLockEntity.java
@@ -23,6 +25,7 @@ D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\i
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\identity\IdentityConfiguration.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\identity\IdentityMaintenanceJob.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\identity\IdentityMfaEntity.java
+D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\identity\IdentityQueries.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\identity\InvitationAcceptanceController.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\identity\LoginRateLimitEntity.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\identity\LoginRateLimiter.java

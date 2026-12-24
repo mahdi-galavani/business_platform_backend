@@ -1,28 +1,54 @@
 package com.weecan.platform.identity;
 
 import com.weecan.platform.audit.SecurityAuditWriter;
+import com.weecan.platform.config.PersistenceUnitFactory;
+import jakarta.persistence.EntityManagerFactory;
+import javax.sql.DataSource;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.orm.jpa.JpaTransactionManager;
+import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
+import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.transaction.PlatformTransactionManager;
 
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(name = "platform.identity.enabled", havingValue = "true")
 public class IdentityConfiguration {
-    @Bean
-    AuthenticationService authenticationService(Environment environment) {
+    @Bean(name = "identityDataSource")
+    DataSource identityDataSource(Environment environment) {
         String url = required(environment, "IDENTITY_DATABASE_URL");
         String username = required(environment, "IDENTITY_DATABASE_USERNAME");
         String password = required(environment, "IDENTITY_DATABASE_PASSWORD");
-        var source = new DriverManagerDataSource(url, username, password);
-        var jdbc = new JdbcTemplate(source);
-        var mfa = new TotpMfaService(jdbc, environment.getProperty("platform.identity.mfa-encryption-key"));
-        return new AuthenticationService(jdbc, new SecurityAuditWriter(jdbc),
-                new DataSourceTransactionManager(source), mfa);
+        return new DriverManagerDataSource(url, username, password);
+    }
+
+    @Bean(name = "identityEntityManagerFactory")
+    LocalContainerEntityManagerFactoryBean identityEntityManagerFactory(
+            @Qualifier("identityDataSource") DataSource dataSource) {
+        return PersistenceUnitFactory.create(dataSource, "identity",
+                "com.weecan.platform.identity", "com.weecan.platform.tenant", "com.weecan.platform.audit");
+    }
+
+    @Bean(name = "identityTransactionManager")
+    PlatformTransactionManager identityTransactionManager(
+            @Qualifier("identityEntityManagerFactory") EntityManagerFactory entityManagerFactory) {
+        return new JpaTransactionManager(entityManagerFactory);
+    }
+
+    @Bean
+    AuthenticationService authenticationService(
+            @Qualifier("identityEntityManagerFactory") EntityManagerFactory entityManagerFactory,
+            @Qualifier("identityTransactionManager") PlatformTransactionManager transactionManager,
+            Environment environment) {
+        var entityManager = SharedEntityManagerCreator.createSharedEntityManager(entityManagerFactory);
+        var queries = new IdentityQueries(entityManager);
+        var mfa = new TotpMfaService(queries, environment.getProperty("platform.identity.mfa-encryption-key"),
+                transactionManager);
+        return new AuthenticationService(queries, new SecurityAuditWriter(entityManager), transactionManager, mfa);
     }
 
     private static String required(Environment environment, String name) {

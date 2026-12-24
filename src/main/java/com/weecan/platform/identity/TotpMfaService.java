@@ -12,15 +12,24 @@ import javax.crypto.Mac;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** ثبت‌نام و تأیید TOTP را مدیریت می‌کند و secret MFA را با رمزنگاری محافظت می‌کند. */
 public final class TotpMfaService {
     private static final SecureRandom RANDOM = new SecureRandom();
-    private final JdbcTemplate jdbc;
+    private final IdentityQueries queries;
+    private final TransactionTemplate transaction;
     private final SecretKeySpec encryptionKey;
 
     public TotpMfaService(JdbcTemplate jdbc, String encodedEncryptionKey) {
-        this.jdbc = jdbc;
+        this(new IdentityQueries(jdbc), encodedEncryptionKey, null);
+    }
+
+    public TotpMfaService(IdentityQueries queries, String encodedEncryptionKey,
+            PlatformTransactionManager transactionManager) {
+        this.queries = queries;
+        this.transaction = transactionManager == null ? null : new TransactionTemplate(transactionManager);
         if (encodedEncryptionKey == null || encodedEncryptionKey.isBlank()) {
             this.encryptionKey = null;
         } else {
@@ -37,9 +46,9 @@ public final class TotpMfaService {
     }
 
     public boolean isEnabled(java.util.UUID userId) {
-        Integer count = jdbc.queryForObject("SELECT COUNT(*) FROM identity_mfa WHERE user_id = ? AND enabled = TRUE",
-                Integer.class, userId.toString());
-        return count != null && count > 0;
+        Number count = (Number) queries.scalar("SELECT COUNT(*) FROM identity_mfa WHERE user_id = ? AND enabled = TRUE",
+                userId.toString());
+        return count.longValue() > 0;
     }
 
     public String beginEnrollment(java.util.UUID userId, String username) {
@@ -47,7 +56,7 @@ public final class TotpMfaService {
         byte[] secret = new byte[20];
         RANDOM.nextBytes(secret);
         Encrypted encrypted = encrypt(secret);
-        jdbc.update("""
+        inTransaction(() -> queries.update("""
                 INSERT INTO identity_mfa (user_id, secret_nonce, secret_ciphertext, enabled, pending_until, confirmed_at)
                 VALUES (?, ?, ?, FALSE, CURRENT_TIMESTAMP(6) + INTERVAL 10 MINUTE, NULL)
                 ON DUPLICATE KEY UPDATE secret_nonce = IF(enabled = FALSE, VALUES(secret_nonce), secret_nonce),
@@ -55,7 +64,7 @@ public final class TotpMfaService {
                     pending_until = IF(enabled = FALSE, VALUES(pending_until), pending_until),
                     confirmed_at = IF(enabled = FALSE, NULL, confirmed_at),
                     last_used_step = IF(enabled = FALSE, NULL, last_used_step)
-                """, userId.toString(), encrypted.nonce(), encrypted.ciphertext());
+                """, userId.toString(), encrypted.nonce(), encrypted.ciphertext()));
         if (isEnabled(userId)) {
             throw new IllegalStateException("MFA is already enabled");
         }
@@ -66,33 +75,34 @@ public final class TotpMfaService {
     }
 
     public boolean confirm(java.util.UUID userId, String code) {
-        Pending pending = jdbc.query("""
+        return inTransaction(() -> {
+        Pending pending = queries.rows("""
                 SELECT secret_nonce, secret_ciphertext, last_used_step FROM identity_mfa
                 WHERE user_id = ? AND enabled = FALSE AND pending_until > CURRENT_TIMESTAMP(6)
-                """, (row, index) -> new Pending(row.getBytes("secret_nonce"), row.getBytes("secret_ciphertext"),
-                row.getObject("last_used_step", Long.class)),
-                userId.toString()).stream().findFirst().orElse(null);
+                """, userId.toString()).stream().findFirst().map(row -> new Pending((byte[]) row[0],
+                (byte[]) row[1], row[2] == null ? null : ((Number) row[2]).longValue())).orElse(null);
         long matchingStep = pending == null ? -1 : matchingStep(decrypt(pending.nonce(), pending.ciphertext()), code);
         if (matchingStep < 0 || (pending.lastUsedStep() != null && matchingStep <= pending.lastUsedStep())) {
             return false;
         }
-        return jdbc.update("""
+        return queries.update("""
                 UPDATE identity_mfa SET enabled = TRUE, pending_until = NULL, confirmed_at = CURRENT_TIMESTAMP(6),
                     last_used_step = ?
                 WHERE user_id = ? AND enabled = FALSE AND pending_until > CURRENT_TIMESTAMP(6)
                   AND (last_used_step IS NULL OR last_used_step < ?)
                 """, matchingStep, userId.toString(), matchingStep) == 1;
+        });
     }
 
     public boolean verifyEnabled(java.util.UUID userId, String code) {
         if (!isAvailable()) {
             return false;
         }
-        Pending secret = jdbc.query("""
+        return inTransaction(() -> {
+        Pending secret = queries.rows("""
                 SELECT secret_nonce, secret_ciphertext, last_used_step FROM identity_mfa WHERE user_id = ? AND enabled = TRUE
-                """, (row, index) -> new Pending(row.getBytes("secret_nonce"), row.getBytes("secret_ciphertext"),
-                row.getObject("last_used_step", Long.class)),
-                userId.toString()).stream().findFirst().orElse(null);
+                """, userId.toString()).stream().findFirst().map(row -> new Pending((byte[]) row[0],
+                (byte[]) row[1], row[2] == null ? null : ((Number) row[2]).longValue())).orElse(null);
         if (secret == null) {
             return false;
         }
@@ -100,10 +110,15 @@ public final class TotpMfaService {
         if (matchingStep < 0 || (secret.lastUsedStep() != null && matchingStep <= secret.lastUsedStep())) {
             return false;
         }
-        return jdbc.update("""
+        return queries.update("""
                 UPDATE identity_mfa SET last_used_step = ?
                 WHERE user_id = ? AND enabled = TRUE AND (last_used_step IS NULL OR last_used_step < ?)
                 """, matchingStep, userId.toString(), matchingStep) == 1;
+        });
+    }
+
+    private <T> T inTransaction(java.util.function.Supplier<T> work) {
+        return transaction == null ? work.get() : transaction.execute(status -> work.get());
     }
 
     private long matchingStep(byte[] secret, String code) {

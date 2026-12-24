@@ -15,11 +15,20 @@ public class SecurityAuditWriter {
     @PersistenceContext
     private EntityManager entityManager;
     private final JdbcTemplate identityJdbc;
+    private final EntityManager identityEntityManager;
 
-    public SecurityAuditWriter() { this.identityJdbc = null; }
+    public SecurityAuditWriter() { this.identityJdbc = null; this.identityEntityManager = null; }
 
     /** Temporary bridge for the separately configured identity datasource. */
-    public SecurityAuditWriter(JdbcTemplate identityJdbc) { this.identityJdbc = Objects.requireNonNull(identityJdbc); }
+    public SecurityAuditWriter(JdbcTemplate identityJdbc) {
+        this.identityJdbc = Objects.requireNonNull(identityJdbc);
+        this.identityEntityManager = null;
+    }
+
+    public SecurityAuditWriter(EntityManager identityEntityManager) {
+        this.identityJdbc = null;
+        this.identityEntityManager = Objects.requireNonNull(identityEntityManager);
+    }
 
     public void appendTenantRenameFailure(UUID tenantId, UUID actorId, UUID correlationId, Outcome outcome) {
         Objects.requireNonNull(outcome);
@@ -63,7 +72,8 @@ public class SecurityAuditWriter {
                     """, id, tenantId.toString(), actor, action, outcome.name(), correlationId.toString());
             return;
         }
-        entityManager.createNativeQuery("""
+        EntityManager target = identityEntityManager != null ? identityEntityManager : entityManager;
+        target.createNativeQuery("""
                 INSERT INTO security_audit_log (id, claimed_tenant_id, actor_id, action, outcome, correlation_id)
                 VALUES (?, ?, ?, ?, ?, ?)
                 """)
