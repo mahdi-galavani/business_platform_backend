@@ -1,10 +1,11 @@
 package com.weecan.platform.audit;
 
+import com.weecan.platform.TestSchema;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.UUID;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -22,7 +23,7 @@ class AuditWriterIntegrationTest {
         Assumptions.assumeTrue(url != null && username != null && password != null,
                 "Set MYSQL_TEST_* to an isolated disposable MySQL database");
         var dataSource = new DriverManagerDataSource(url, username, password);
-        Flyway.configure().dataSource(dataSource).load().migrate();
+        TestSchema.apply(dataSource);
         var jdbc = new JdbcTemplate(dataSource);
         var transactions = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
         var writer = new AuditWriter(jdbc);

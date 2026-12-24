@@ -1,4 +1,4 @@
--- Apply as an administrator after migrations to the dedicated business_platform database.
+-- Apply as an administrator after schema-bootstrap SQL is applied to the dedicated business_platform database.
 -- Create the platform_runtime account separately with an appropriate host and secret.
 -- Adjust the account host in every statement to match the deployment.
 -- Use a new account without inherited roles or existing grants; verify effective privileges.

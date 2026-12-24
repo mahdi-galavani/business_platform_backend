@@ -1,4 +1,4 @@
--- Apply only to a short-lived, dedicated provisioning account after all migrations.
+-- Apply only to a short-lived, dedicated provisioning account after schema-bootstrap SQL is applied.
 -- Use for a controlled internal provisioning operation, then revoke/drop the account.
 -- Adjust the account host and database name to the deployment.
 GRANT INSERT ON business_platform.tenant TO 'platform_provisioner'@'%';

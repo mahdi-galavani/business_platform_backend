@@ -13,8 +13,6 @@ spring:
     hibernate:
       ddl-auto: ${JPA_DDL_AUTO:update}
     open-in-view: false
-  flyway:
-    enabled: false
 server:
   error:
     include-message: never

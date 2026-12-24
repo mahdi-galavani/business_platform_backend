@@ -1,11 +1,12 @@
 package com.weecan.platform.identity;
 
+import com.weecan.platform.TestSchema;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
 import java.util.UUID;
 import java.util.concurrent.Executors;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -22,7 +23,7 @@ class LoginRateLimiterIntegrationTest {
         String identityPassword = System.getenv("MYSQL_IDENTITY_TEST_PASSWORD");
         Assumptions.assumeTrue(url != null && adminUser != null && adminPassword != null
                 && identityUser != null && identityPassword != null);
-        Flyway.configure().dataSource(new DriverManagerDataSource(url, adminUser, adminPassword)).load().migrate();
+        TestSchema.apply(new DriverManagerDataSource(url, adminUser, adminPassword));
         var source = new DriverManagerDataSource(url, identityUser, identityPassword);
         var limiter = new LoginRateLimiter(new JdbcTemplate(source), new DataSourceTransactionManager(source), 4, 3000);
         String username = "rate-" + UUID.randomUUID();

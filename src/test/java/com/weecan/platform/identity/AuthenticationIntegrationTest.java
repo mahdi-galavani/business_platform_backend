@@ -1,5 +1,7 @@
 package com.weecan.platform.identity;
 
+import com.weecan.platform.TestSchema;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -7,7 +9,6 @@ import com.weecan.platform.audit.SecurityAuditWriter;
 import com.weecan.platform.audit.AuditWriter;
 import com.weecan.platform.tenant.TenantProfileService;
 import java.util.UUID;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessException;
@@ -30,7 +31,7 @@ class AuthenticationIntegrationTest {
         Assumptions.assumeTrue(url != null && adminUser != null && adminPassword != null
                 && identityUser != null && identityPassword != null && runtimeUser != null && runtimePassword != null);
         var adminDataSource = new DriverManagerDataSource(url, adminUser, adminPassword);
-        Flyway.configure().dataSource(adminDataSource).load().migrate();
+        TestSchema.apply(adminDataSource);
         var admin = new JdbcTemplate(adminDataSource);
         var identityDataSource = new DriverManagerDataSource(url, identityUser, identityPassword);
         var identityJdbc = new JdbcTemplate(identityDataSource);

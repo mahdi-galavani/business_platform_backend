@@ -1,9 +1,10 @@
 package com.weecan.platform.access;
 
+import com.weecan.platform.TestSchema;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.UUID;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -18,7 +19,7 @@ class AuthorizationServiceIntegrationTest {
         Assumptions.assumeTrue(url != null && username != null && password != null,
                 "Set MYSQL_TEST_* to an isolated disposable MySQL database");
         var dataSource = new DriverManagerDataSource(url, username, password);
-        Flyway.configure().dataSource(dataSource).load().migrate();
+        TestSchema.apply(dataSource);
         var jdbc = new JdbcTemplate(dataSource);
         var access = new AuthorizationService(jdbc);
         var tenant = UUID.randomUUID();

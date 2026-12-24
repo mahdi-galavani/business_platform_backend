@@ -1,4 +1,4 @@
--- Apply only to a new, dedicated identity account after migrations.
+-- Apply only to a new, dedicated identity account after schema-bootstrap SQL is applied.
 -- Adjust schema and account host; existing privileges and roles are not revoked.
 GRANT SELECT (id, username, password_hash, enabled) ON business_platform.app_user TO 'platform_identity'@'%';
 GRANT SELECT (id, status) ON business_platform.tenant TO 'platform_identity'@'%';

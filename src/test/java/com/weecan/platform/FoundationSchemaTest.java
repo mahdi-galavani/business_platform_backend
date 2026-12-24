@@ -6,19 +6,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.UUID;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
-class FoundationMigrationTest {
+class FoundationSchemaTest {
     @Test
-    void migrationRejectsRoleAssignmentAcrossTenants() throws Exception {
+    void schemaRejectsRoleAssignmentAcrossTenants() throws Exception {
         var url = System.getenv("MYSQL_TEST_URL");
         var username = System.getenv("MYSQL_TEST_USERNAME");
         var password = System.getenv("MYSQL_TEST_PASSWORD");
         Assumptions.assumeTrue(url != null && username != null && password != null,
                 "Set MYSQL_TEST_* to an isolated disposable MySQL database");
-        Flyway.configure().dataSource(url, username, password).load().migrate();
+        TestSchema.apply(new org.springframework.jdbc.datasource.DriverManagerDataSource(url, username, password));
         try (var connection = DriverManager.getConnection(url, username, password); var statement = connection.createStatement()) {
                 var firstTenant = UUID.randomUUID();
                 var secondTenant = UUID.randomUUID();

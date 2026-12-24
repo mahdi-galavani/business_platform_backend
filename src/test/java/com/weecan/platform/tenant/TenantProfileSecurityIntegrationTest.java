@@ -1,5 +1,7 @@
 package com.weecan.platform.tenant;
 
+import com.weecan.platform.TestSchema;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -7,7 +9,6 @@ import com.weecan.platform.audit.AuditEvent;
 import com.weecan.platform.audit.AuditWriter;
 import com.weecan.platform.audit.SecurityAuditWriter;
 import java.util.UUID;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessException;
@@ -29,7 +30,7 @@ class TenantProfileSecurityIntegrationTest {
                 && runtimeUser != null && runtimePassword != null,
                 "Set MYSQL_TEST_* and MYSQL_RUNTIME_TEST_* for an isolated disposable database");
         var adminDataSource = new DriverManagerDataSource(url, adminUser, adminPassword);
-        Flyway.configure().dataSource(adminDataSource).load().migrate();
+        TestSchema.apply(adminDataSource);
         var admin = new JdbcTemplate(adminDataSource);
         var runtimeDataSource = new DriverManagerDataSource(url, runtimeUser, runtimePassword);
         var runtime = new JdbcTemplate(runtimeDataSource);
