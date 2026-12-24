@@ -7,6 +7,7 @@ import jakarta.persistence.Table;
 import java.io.Serializable;
 import java.util.Objects;
 
+/** نقش‌های تعریف‌شده در هر tenant را نگه می‌دارد و شناسه نقش را در همان tenant یکتا می‌کند. */
 @Entity(name = "TenantRoleEntity")
 @Table(name = "tenant_role")
 public class TenantRoleEntity {

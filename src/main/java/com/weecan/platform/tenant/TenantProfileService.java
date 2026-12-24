@@ -16,6 +16,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+/** نام عملیاتی tenant را با بررسی مجوز تغییر می‌دهد و رویداد موفقیت یا شکست را ممیزی می‌کند. */
 @Service
 public class TenantProfileService {
     @PersistenceContext

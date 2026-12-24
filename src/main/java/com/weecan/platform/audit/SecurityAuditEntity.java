@@ -6,6 +6,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 
+/** رویدادهای امنیتی، از جمله تلاش‌های ردشده با tenant ادعاشده، را مستقل از موجودیت‌های tenant ثبت می‌کند. */
 @Entity(name = "SecurityAuditEntity")
 @Table(name = "security_audit_log")
 public class SecurityAuditEntity {

@@ -6,6 +6,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 
+/** پروفایل برند و تنظیمات نمایشی هر tenant مانند نام، زبان، منطقه زمانی و رنگ‌ها را نگه می‌دارد. */
 @Entity(name = "TenantBrandingEntity")
 @Table(name = "tenant_branding_profile")
 public class TenantBrandingEntity {

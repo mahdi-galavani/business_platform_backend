@@ -6,6 +6,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 
+/** دعوت tenant-scoped را همراه hash توکن، نقش هدف، انقضا و وضعیت مصرف یا لغو نگه می‌دارد. */
 @Entity(name = "TenantInvitationEntity")
 @Table(name = "tenant_invitation")
 public class TenantInvitationEntity {

@@ -6,6 +6,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 
+/** وضعیت MFA کاربر و داده رمز‌شده لازم برای TOTP را ذخیره می‌کند. */
 @Entity(name = "IdentityMfaEntity")
 @Table(name = "identity_mfa")
 public class IdentityMfaEntity {

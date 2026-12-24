@@ -9,7 +9,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** Writes security events in the current Hibernate transaction. */
+/** رویدادهای امنیتی مانند رد دسترسی، ورود و ابطال نشست را در تراکنش جاری ثبت می‌کند. */
 @Repository
 public class SecurityAuditWriter {
     @PersistenceContext

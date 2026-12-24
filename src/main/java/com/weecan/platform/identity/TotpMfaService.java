@@ -13,6 +13,7 @@ import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+/** ثبت‌نام و تأیید TOTP را مدیریت می‌کند و secret MFA را با رمزنگاری محافظت می‌کند. */
 public final class TotpMfaService {
     private static final SecureRandom RANDOM = new SecureRandom();
     private final JdbcTemplate jdbc;

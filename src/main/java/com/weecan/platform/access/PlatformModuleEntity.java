@@ -5,6 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+/** کاتالوگ ماژول‌های شناخته‌شده پلتفرم، نسخه قرارداد و وضعیت فعال‌بودن آن‌ها را نگه می‌دارد. */
 @Entity(name = "PlatformModuleEntity")
 @Table(name = "platform_module")
 public class PlatformModuleEntity {

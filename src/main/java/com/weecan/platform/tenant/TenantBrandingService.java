@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+/** پروفایل برند tenant را با کنترل مجوز می‌خواند و ویرایش‌های مجاز را اعتبارسنجی و ممیزی می‌کند. */
 @Service
 public class TenantBrandingService {
     @PersistenceContext

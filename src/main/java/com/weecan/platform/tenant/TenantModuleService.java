@@ -16,6 +16,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+/** ماژول‌های قابل استفاده tenant را فهرست می‌کند و تغییر وضعیت را با بررسی وابستگی و ممیزی انجام می‌دهد. */
 @Service
 public class TenantModuleService {
     @PersistenceContext

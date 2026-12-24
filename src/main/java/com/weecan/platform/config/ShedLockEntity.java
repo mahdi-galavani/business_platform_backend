@@ -6,7 +6,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 
-/** Hibernate schema mapping for ShedLock's JDBC lock provider table. */
+/** جدول قفل ShedLock را برای جلوگیری از اجرای هم‌زمان jobها در چند نمونه برنامه مدل می‌کند. */
 @Entity(name = "ShedLockEntity")
 @Table(name = "shedlock")
 public class ShedLockEntity {

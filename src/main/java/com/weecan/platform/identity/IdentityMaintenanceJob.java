@@ -5,6 +5,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+/** به‌صورت زمان‌بندی‌شده نشست‌های منقضی و شمارنده‌های قدیمی محدودسازی ورود را پاک‌سازی می‌کند. */
 @Component
 @ConditionalOnProperty(name = "platform.identity.enabled", havingValue = "true")
 public class IdentityMaintenanceJob {

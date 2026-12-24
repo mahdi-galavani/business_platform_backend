@@ -9,6 +9,7 @@ import java.io.Serializable;
 import java.time.Instant;
 import java.util.Objects;
 
+/** رویداد ممیزی عادی tenant را با شناسه رویداد، actor، نتیجه و منبع نگه می‌دارد. */
 @Entity(name = "AuditLogEntity")
 @Table(name = "audit_log")
 public class AuditLogEntity {

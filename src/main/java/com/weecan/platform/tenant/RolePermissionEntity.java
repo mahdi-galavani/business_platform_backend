@@ -7,6 +7,7 @@ import jakarta.persistence.Table;
 import java.io.Serializable;
 import java.util.Objects;
 
+/** مجوزها و محدوده دسترسی هر نقش tenant را ذخیره می‌کند. */
 @Entity(name = "RolePermissionEntity")
 @Table(name = "role_permission")
 public class RolePermissionEntity {

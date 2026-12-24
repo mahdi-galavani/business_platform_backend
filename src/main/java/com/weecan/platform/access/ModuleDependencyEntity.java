@@ -7,6 +7,7 @@ import jakarta.persistence.Table;
 import java.io.Serializable;
 import java.util.Objects;
 
+/** وابستگی یک ماژول به ماژول دیگر و نوع آن را برای کنترل فعال‌سازی و خاموش‌سازی ثبت می‌کند. */
 @Entity(name = "ModuleDependencyEntity")
 @Table(name = "module_dependency")
 public class ModuleDependencyEntity {

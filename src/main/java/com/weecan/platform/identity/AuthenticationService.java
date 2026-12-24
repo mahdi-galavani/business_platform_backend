@@ -17,6 +17,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+/** اعتبارنامه و عضویت را بررسی می‌کند، نشست می‌سازد یا باطل می‌کند و ورود و MFA را ممیزی می‌کند. */
 public final class AuthenticationService {
     private final JdbcTemplate jdbc;
     private final SecurityAuditWriter audit;

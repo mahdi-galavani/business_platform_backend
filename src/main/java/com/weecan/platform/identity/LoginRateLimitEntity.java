@@ -6,6 +6,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 
+/** شمارنده تلاش‌های ورود را برای هر bucket و بازه زمانی نگه می‌دارد. */
 @Entity(name = "LoginRateLimitEntity")
 @Table(name = "login_rate_limit")
 public class LoginRateLimitEntity {

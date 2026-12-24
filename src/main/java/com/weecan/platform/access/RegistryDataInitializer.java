@@ -8,7 +8,7 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Idempotent Hibernate-side bootstrap for the platform registry (no Flyway execution). */
+/** داده‌های پایه ماژول‌ها، وابستگی‌ها و مجوزها را هنگام راه‌اندازی به‌شکل تکرارپذیر آماده می‌کند. */
 @Component
 public class RegistryDataInitializer implements ApplicationRunner {
     @PersistenceContext

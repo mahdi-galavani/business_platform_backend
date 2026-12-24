@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+/** فعال یا غیرفعال‌کردن عضویت را با کنترل مجوز، جلوگیری از حذف آخرین مدیر و ابطال نشست‌ها انجام می‌دهد. */
 @Service
 @ConditionalOnProperty(name = "platform.identity.enabled", havingValue = "true")
 public class TenantMembershipService {

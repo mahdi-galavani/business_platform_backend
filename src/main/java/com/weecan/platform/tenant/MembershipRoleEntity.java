@@ -7,6 +7,7 @@ import jakarta.persistence.Table;
 import java.io.Serializable;
 import java.util.Objects;
 
+/** ارتباط بین عضویت کاربر در tenant و نقش‌های تخصیص‌یافته به آن عضویت را نگه می‌دارد. */
 @Entity(name = "MembershipRoleEntity")
 @Table(name = "membership_role")
 public class MembershipRoleEntity {

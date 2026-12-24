@@ -7,6 +7,7 @@ import jakarta.persistence.PersistenceContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
+/** بررسی می‌کند کاربر فعالِ عضو tenant، مجوز سراسری لازم را از یک نقش معتبر داشته باشد. */
 @Service
 public class AuthorizationService {
     @PersistenceContext

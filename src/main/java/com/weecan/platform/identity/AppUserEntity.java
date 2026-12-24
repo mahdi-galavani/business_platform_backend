@@ -5,6 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+/** حساب کاربری سراسری را با نام ورود، هش گذرواژه و وضعیت فعال‌بودن مدل می‌کند. */
 @Entity(name = "AppUserEntity")
 @Table(name = "app_user")
 public class AppUserEntity {

@@ -5,6 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+/** نمایش مجوزهای قابل اعطای پلتفرم را نگه می‌دارد و هر مجوز را به ماژول مالک آن پیوند می‌دهد. */
 @Entity(name = "PlatformPermissionEntity")
 @Table(name = "platform_permission")
 public class PlatformPermissionEntity {

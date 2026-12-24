@@ -11,7 +11,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** Internal provisioning primitive. There is intentionally no HTTP endpoint for this operation. */
+/** tenant و مدیر نخست آن را در یک عملیات یک‌باره و تراکنشی ایجاد می‌کند؛ برای آن endpoint عمومی وجود ندارد. */
 final class TenantProvisioningService {
     private static final BCryptPasswordEncoder PASSWORD_ENCODER = new BCryptPasswordEncoder(12);
     private final JdbcTemplate jdbc;

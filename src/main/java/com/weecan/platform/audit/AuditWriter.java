@@ -9,6 +9,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+/** رویدادهای ممیزی نوع‌بندی‌شده را در همان تراکنش عملیات کسب‌وکار ذخیره می‌کند. */
 @Repository
 public class AuditWriter {
     @PersistenceContext

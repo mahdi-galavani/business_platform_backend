@@ -9,6 +9,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+/** تلاش‌های ناموفق ورود را محدود می‌کند تا از حدس‌زدن گذرواژه جلوگیری شود. */
 public final class LoginRateLimiter {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transaction;

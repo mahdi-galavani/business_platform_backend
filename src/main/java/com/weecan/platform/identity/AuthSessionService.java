@@ -6,6 +6,7 @@ import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
+/** ورود و مدیریت نشست Bearer کوتاه‌عمر را از طریق سرویس احراز هویت هماهنگ می‌کند. */
 @Service
 @ConditionalOnProperty(name = "platform.identity.enabled", havingValue = "true")
 public final class AuthSessionService {

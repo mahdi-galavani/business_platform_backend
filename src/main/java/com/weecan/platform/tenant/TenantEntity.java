@@ -5,7 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-/** Hibernate mapping for the stable customer boundary. */
+/** مرز پایدار هر مشتری را با شناسه و وضعیت tenant مدل می‌کند. */
 @Entity(name = "TenantEntity")
 @Table(name = "tenant")
 public class TenantEntity {

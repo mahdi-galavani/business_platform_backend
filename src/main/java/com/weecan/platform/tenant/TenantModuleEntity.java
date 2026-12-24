@@ -7,6 +7,7 @@ import jakarta.persistence.Table;
 import java.io.Serializable;
 import java.util.Objects;
 
+/** وضعیت روشن یا خاموش بودن هر ماژول را برای هر tenant نگه می‌دارد. */
 @Entity(name = "TenantModuleEntity")
 @Table(name = "tenant_module")
 public class TenantModuleEntity {

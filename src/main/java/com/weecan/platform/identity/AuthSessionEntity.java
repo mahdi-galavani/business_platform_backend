@@ -6,6 +6,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 
+/** نشست Bearer را با hash توکن، tenant و کاربر مربوط، انقضا و وضعیت MFA نگه می‌دارد. */
 @Entity(name = "AuthSessionEntity")
 @Table(name = "auth_session")
 public class AuthSessionEntity {

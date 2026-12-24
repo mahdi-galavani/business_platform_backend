@@ -7,6 +7,7 @@ import jakarta.persistence.Table;
 import java.io.Serializable;
 import java.util.Objects;
 
+/** عضویت یک کاربر در یک tenant و وضعیت فعال یا غیرفعال آن را مدل می‌کند. */
 @Entity(name = "TenantMembershipEntity")
 @Table(name = "tenant_membership")
 public class TenantMembershipEntity {
