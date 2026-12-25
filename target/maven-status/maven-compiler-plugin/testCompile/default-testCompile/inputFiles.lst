@@ -10,6 +10,7 @@ D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\i
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\identity\FinanceAllocationIntegrationTest.java
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\identity\IdentityConfigurationTest.java
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\identity\InventoryReservationIntegrationTest.java
+D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\identity\LearningCrmIntegrationTest.java
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\identity\LoginRateLimiterIntegrationTest.java
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\identity\PurchasingIntegrationTest.java
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\integration\MockGatewayConfigurationTest.java

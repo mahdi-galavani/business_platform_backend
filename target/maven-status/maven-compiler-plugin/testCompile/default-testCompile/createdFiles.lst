@@ -4,6 +4,7 @@ com\weecan\platform\academy\JalaliCalendarTest.class
 com\weecan\platform\FoundationSchemaTest.class
 com\weecan\platform\identity\AuthenticationIntegrationTest.class
 com\weecan\platform\identity\IdentityConfigurationTest.class
+com\weecan\platform\identity\LearningCrmIntegrationTest.class
 com\weecan\platform\tenant\TenantProfileSecurityIntegrationTest$1.class
 com\weecan\platform\audit\AuditWriterIntegrationTest.class
 com\weecan\platform\access\AuthorizationServiceIntegrationTest.class
