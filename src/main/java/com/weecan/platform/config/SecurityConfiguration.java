@@ -30,10 +30,10 @@ public class SecurityConfiguration {
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(HttpMethod.GET, "/health/live", "/health/ready").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/public/**", "/robots.txt").permitAll()
-                        .requestMatchers("POST", "/api/v1/auth/login").permitAll()
-                        .requestMatchers("POST", "/api/v1/auth/invitations/accept").permitAll()
-                        .requestMatchers("POST", "/api/v1/auth/mfa/enroll", "/api/v1/auth/mfa/confirm").authenticated()
-                        .requestMatchers("POST", "/api/v1/auth/logout").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/invitations/accept").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/mfa/enroll", "/api/v1/auth/mfa/confirm").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/logout").authenticated()
                         .anyRequest().authenticated())
                 .build();
     }

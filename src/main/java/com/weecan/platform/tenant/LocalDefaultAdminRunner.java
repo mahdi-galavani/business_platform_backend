@@ -17,7 +17,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /** Seeds a local-only tenant admin to make a fresh development database immediately usable. */
 @Component
-@Profile("local")
+@Profile({"local", "dev"})
 @ConditionalOnProperty(name = "platform.dev.bootstrap-admin.enabled", havingValue = "true", matchIfMissing = true)
 final class LocalDefaultAdminRunner implements ApplicationRunner {
     static final UUID TENANT_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
