@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Profiles;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.orm.jpa.JpaTransactionManager;
@@ -48,7 +49,9 @@ public class IdentityConfiguration {
         var queries = new IdentityQueries(entityManager);
         var mfa = new TotpMfaService(queries, environment.getProperty("platform.identity.mfa-encryption-key"),
                 transactionManager);
-        return new AuthenticationService(queries, new SecurityAuditWriter(entityManager), transactionManager, mfa);
+        boolean localAdminMfaBypass = environment.acceptsProfiles(Profiles.of("local", "dev"));
+        return new AuthenticationService(queries, new SecurityAuditWriter(entityManager), transactionManager, mfa,
+                localAdminMfaBypass);
     }
 
     private static String required(Environment environment, String name, String fallbackName) {

@@ -37,45 +37,65 @@ final class LocalDefaultAdminRunner implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        Integer existing = jdbc.queryForObject("SELECT COUNT(*) FROM app_user WHERE username = 'admin'", Integer.class);
-        if (existing != null && existing > 0) {
-            log.info("Local default admin already exists; bootstrap skipped.");
-            return;
-        }
-        Integer tenantExists = jdbc.queryForObject("SELECT COUNT(*) FROM tenant WHERE id = ?", Integer.class,
-                TENANT_ID.toString());
-        if (tenantExists != null && tenantExists > 0) {
-            throw new IllegalStateException("Reserved local bootstrap tenant ID is already in use.");
-        }
-
         transaction.executeWithoutResult(status -> {
-            jdbc.update("INSERT INTO tenant (id, name, status) VALUES (?, ?, 'ACTIVE')",
-                    TENANT_ID.toString(), "Fandoq Local");
+            String tenantKey = TENANT_ID.toString();
+            boolean newTenant = jdbc.queryForObject("SELECT COUNT(*) FROM tenant WHERE id = ?", Integer.class,
+                    tenantKey) == 0;
+            if (newTenant) {
+                jdbc.update("INSERT INTO tenant (id, name, status) VALUES (?, ?, 'ACTIVE')", tenantKey, "Fandoq Local");
+            }
             jdbc.update("""
                     INSERT INTO tenant_branding_profile
                         (tenant_id, display_name, public_slug, default_locale, time_zone, currency_code)
-                    VALUES (?, 'Fandoq', 'fandoq', 'fa-IR', 'Asia/Tehran', 'IRR')
-                    """, TENANT_ID.toString());
-            jdbc.update("INSERT INTO app_user (id, username, password_hash) VALUES (?, 'admin', ?)",
-                    USER_ID.toString(), new BCryptPasswordEncoder(12).encode("admin"));
-            jdbc.update("INSERT INTO tenant_membership (tenant_id, user_id, active) VALUES (?, ?, TRUE)",
-                    TENANT_ID.toString(), USER_ID.toString());
-            jdbc.update("INSERT INTO tenant_role (tenant_id, id, role_key) VALUES (?, ?, 'tenant_admin')",
-                    TENANT_ID.toString(), ROLE_ID.toString());
-            jdbc.update("INSERT INTO membership_role (tenant_id, user_id, role_id) VALUES (?, ?, ?)",
-                    TENANT_ID.toString(), USER_ID.toString(), ROLE_ID.toString());
+                    SELECT ?, 'Fandoq', 'fandoq', 'fa-IR', 'Asia/Tehran', 'IRR'
+                    WHERE NOT EXISTS (SELECT 1 FROM tenant_branding_profile WHERE tenant_id = ?)
+                    """, tenantKey, tenantKey);
+
+            var userIds = jdbc.query("SELECT id FROM app_user WHERE username = 'admin'",
+                    (rs, rowNum) -> UUID.fromString(rs.getString(1)));
+            UUID userId;
+            if (userIds.isEmpty()) {
+                userId = USER_ID;
+                Integer reserved = jdbc.queryForObject("SELECT COUNT(*) FROM app_user WHERE id = ?", Integer.class,
+                        userId.toString());
+                if (reserved != null && reserved > 0) userId = UUID.randomUUID();
+                jdbc.update("INSERT INTO app_user (id, username, password_hash) VALUES (?, 'admin', ?)",
+                        userId.toString(), new BCryptPasswordEncoder(12).encode("admin"));
+            } else {
+                userId = userIds.getFirst();
+            }
+
             jdbc.update("""
-                    INSERT INTO role_permission (tenant_id, role_id, permission_key, scope)
+                    INSERT INTO tenant_membership (tenant_id, user_id, active)
+                    SELECT ?, ?, TRUE WHERE NOT EXISTS (
+                        SELECT 1 FROM tenant_membership WHERE tenant_id = ? AND user_id = ?)
+                    """, tenantKey, userId.toString(), tenantKey, userId.toString());
+            jdbc.update("""
+                    INSERT INTO tenant_role (tenant_id, id, role_key)
+                    SELECT ?, ?, 'tenant_admin' WHERE NOT EXISTS (
+                        SELECT 1 FROM tenant_role WHERE tenant_id = ? AND role_key = 'tenant_admin')
+                    """, tenantKey, ROLE_ID.toString(), tenantKey);
+            String roleId = jdbc.queryForObject("SELECT id FROM tenant_role WHERE tenant_id = ? AND role_key = 'tenant_admin'",
+                    String.class, tenantKey);
+            jdbc.update("""
+                    INSERT IGNORE INTO membership_role (tenant_id, user_id, role_id) VALUES (?, ?, ?)
+                    """, tenantKey, userId.toString(), roleId);
+            jdbc.update("""
+                    INSERT IGNORE INTO role_permission (tenant_id, role_id, permission_key, scope)
                     SELECT ?, ?, permission_key, 'ALL' FROM platform_permission WHERE status = 'ACTIVE'
-                    """, TENANT_ID.toString(), ROLE_ID.toString());
+                    """, tenantKey, roleId);
             jdbc.update("""
                     INSERT INTO tenant_module (tenant_id, module_key, enabled)
                     SELECT ?, module_key, TRUE FROM platform_module WHERE status = 'ACTIVE'
-                    """, TENANT_ID.toString());
-            audit.append(new AuditEvent(TENANT_ID, null, AuditEvent.Action.TENANT_CREATED,
-                    AuditEvent.Outcome.SUCCESS, AuditEvent.ResourceType.TENANT, TENANT_ID, UUID.randomUUID()));
+                    ON DUPLICATE KEY UPDATE enabled = TRUE
+                    """, tenantKey);
+
+            if (newTenant) {
+                audit.append(new AuditEvent(TENANT_ID, null, AuditEvent.Action.TENANT_CREATED,
+                        AuditEvent.Outcome.SUCCESS, AuditEvent.ResourceType.TENANT, TENANT_ID, UUID.randomUUID()));
+            }
         });
-        log.warn("Local default admin created. Change/remove admin/admin before exposing this local profile.");
+        log.warn("Local admin bootstrap synchronized. Change/remove admin/admin before exposing this local profile.");
         log.info("Local default tenant ID: {}", TENANT_ID);
     }
 }
