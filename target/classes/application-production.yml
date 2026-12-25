@@ -1,0 +1,6 @@
+platform:
+  identity:
+    enabled: ${IDENTITY_ENABLED:false}
+  dev:
+    bootstrap-admin:
+      enabled: false

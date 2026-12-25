@@ -1,4 +1,6 @@
 spring:
+  profiles:
+    default: local
   main:
     web-application-type: ${PLATFORM_WEB_APPLICATION_TYPE:servlet}
   application:

@@ -20,9 +20,9 @@ import org.springframework.transaction.PlatformTransactionManager;
 public class IdentityConfiguration {
     @Bean(name = "identityDataSource")
     DataSource identityDataSource(Environment environment) {
-        String url = required(environment, "IDENTITY_DATABASE_URL");
-        String username = required(environment, "IDENTITY_DATABASE_USERNAME");
-        String password = required(environment, "IDENTITY_DATABASE_PASSWORD");
+        String url = required(environment, "IDENTITY_DATABASE_URL", "spring.datasource.url");
+        String username = required(environment, "IDENTITY_DATABASE_USERNAME", "spring.datasource.username");
+        String password = required(environment, "IDENTITY_DATABASE_PASSWORD", "spring.datasource.password");
         return new DriverManagerDataSource(url, username, password);
     }
 
@@ -51,8 +51,11 @@ public class IdentityConfiguration {
         return new AuthenticationService(queries, new SecurityAuditWriter(entityManager), transactionManager, mfa);
     }
 
-    private static String required(Environment environment, String name) {
-        String value = environment.getRequiredProperty(name);
+    private static String required(Environment environment, String name, String fallbackName) {
+        String value = environment.getProperty(name, environment.getProperty(fallbackName));
+        if (value == null) {
+            throw new IllegalStateException(name + " must be configured");
+        }
         if (value.isBlank()) {
             throw new IllegalStateException(name + " must not be blank");
         }
