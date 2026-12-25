@@ -46,6 +46,9 @@ D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\i
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\identity\MfaController.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\identity\TenantContext.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\identity\TotpMfaService.java
+D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\importing\DataImportController.java
+D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\importing\DataImportService.java
+D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\importing\ImportTableReader.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\integration\MockGatewayConfiguration.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\integration\NotificationGateway.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\integration\PaymentGateway.java
@@ -61,6 +64,9 @@ D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\n
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\notifications\SimulatedNotificationProvider.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\purchasing\PurchasingController.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\purchasing\PurchasingService.java
+D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\reporting\OperationsReportController.java
+D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\reporting\OperationsReportService.java
+D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\reporting\ReportPeriod.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\shared\JpaQueries.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\tenant\MembershipRoleEntity.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\tenant\ProvisioningConfiguration.java

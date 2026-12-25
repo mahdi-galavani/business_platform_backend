@@ -7,6 +7,7 @@ D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\c
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\FoundationSchemaTest.java
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\identity\AcademyEnrollmentIntegrationTest.java
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\identity\AuthenticationIntegrationTest.java
+D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\identity\DataImportIntegrationTest.java
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\identity\FinanceAllocationIntegrationTest.java
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\identity\IdentityConfigurationTest.java
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\identity\InventoryReservationIntegrationTest.java
@@ -14,8 +15,10 @@ D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\i
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\identity\LoginRateLimiterIntegrationTest.java
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\identity\NotificationOutboxIntegrationTest.java
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\identity\PurchasingIntegrationTest.java
+D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\importing\ImportTableReaderTest.java
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\integration\MockGatewayConfigurationTest.java
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\notifications\NotificationTemplateTest.java
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\purchasing\PurchasingTotalsTest.java
+D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\reporting\ReportPeriodTest.java
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\tenant\TenantProfileSecurityIntegrationTest.java
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\TestSchema.java
