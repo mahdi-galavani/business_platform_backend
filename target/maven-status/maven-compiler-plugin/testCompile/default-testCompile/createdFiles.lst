@@ -16,6 +16,7 @@ com\weecan\platform\config\SecurityConfigurationTest$ProbeController.class
 com\weecan\platform\config\SecurityConfigurationTest.class
 com\weecan\platform\identity\AuthenticationIntegrationTest$1.class
 com\weecan\platform\TestSchema.class
+com\weecan\platform\identity\FinanceAllocationIntegrationTest.class
 com\weecan\platform\integration\MockGatewayConfigurationTest.class
 com\weecan\platform\identity\AcademyEnrollmentIntegrationTest.class
 com\weecan\platform\identity\InventoryReservationIntegrationTest.class

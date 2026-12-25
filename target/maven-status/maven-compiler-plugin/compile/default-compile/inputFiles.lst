@@ -25,6 +25,8 @@ D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\c
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\config\SchedulingConfiguration.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\config\SecurityConfiguration.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\config\ShedLockEntity.java
+D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\finance\FinanceController.java
+D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\finance\FinanceService.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\identity\AppUserEntity.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\identity\AuthenticationController.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\identity\AuthenticationService.java
