@@ -8,6 +8,7 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -34,6 +35,13 @@ public class LearningController {
         return Map.of("id", learning.chapter(context, course, input));
     }
 
+    @PutMapping("/courses/{course}/chapters/{chapter}")
+    public ResponseEntity<Void> updateChapter(@AuthenticationPrincipal TenantContext context, @PathVariable UUID course,
+            @PathVariable UUID chapter, @RequestBody LearningService.ChapterInput input) {
+        learning.updateChapter(context, course, chapter, input);
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/chapters/{chapter}/lessons")
     public Map<String, UUID> lesson(@AuthenticationPrincipal TenantContext context, @PathVariable UUID chapter,
             @RequestBody LearningService.LessonInput input) {
@@ -50,6 +58,30 @@ public class LearningController {
     public ResponseEntity<Void> publish(@AuthenticationPrincipal TenantContext context, @PathVariable UUID lesson) {
         learning.publish(context, lesson);
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/lessons/{lesson}/media")
+    public Map<String, UUID> media(@AuthenticationPrincipal TenantContext context, @PathVariable UUID lesson,
+            @RequestBody LearningService.MediaInput input) {
+        return Map.of("id", learning.media(context, lesson, input));
+    }
+
+    @DeleteMapping("/lessons/{lesson}/media/{media}")
+    public ResponseEntity<Void> removeMedia(@AuthenticationPrincipal TenantContext context, @PathVariable UUID lesson,
+            @PathVariable UUID media) {
+        learning.removeMedia(context, lesson, media);
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/workspace/classes/{classId}")
+    public ResponseEntity<Map<String, Object>> classroom(@AuthenticationPrincipal TenantContext context, @PathVariable UUID classId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(learning.classroom(context, classId));
+    }
+
+    @GetMapping("/workspace/classes/{classId}/enrollments/{enrollment}")
+    public ResponseEntity<Map<String, Object>> learner(@AuthenticationPrincipal TenantContext context,
+            @PathVariable UUID classId, @PathVariable UUID enrollment) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(learning.learner(context, classId, enrollment));
     }
 
     @PostMapping("/classes/{classId}/enrollments/{enrollment}/lessons/{lesson}/complete")

@@ -26,6 +26,7 @@ D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\c
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\config\SecurityConfiguration.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\config\ShedLockEntity.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\crm\CrmController.java
+D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\crm\CrmOverviewService.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\crm\CrmService.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\finance\FinanceController.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\finance\FinanceService.java
@@ -48,6 +49,8 @@ D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\i
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\integration\MockGatewayConfiguration.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\integration\NotificationGateway.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\integration\PaymentGateway.java
+D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\lms\AssessmentController.java
+D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\lms\AssessmentService.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\lms\LearningController.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\lms\LearningService.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\purchasing\PurchasingController.java

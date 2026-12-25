@@ -132,6 +132,28 @@ public class CrmService {
         return result;
     }
 
+    public UUID ticket(TenantContext context, UUID profile, TicketInput input) {
+        permit(context, true);
+        if (input == null) throw invalid();
+        String t = tenant(context);
+        lockProfile(t, profile);
+        UUID result = id();
+        db.update("""
+                INSERT INTO crm_ticket (tenant_id, id, profile_id, subject, description, status, created_by)
+                VALUES (?, ?, ?, ?, ?, 'OPEN', ?)
+                """, t, str(result), str(profile), text(input.subject(), 200), text(input.description(), 1000000), str(context.actorId()));
+        return result;
+    }
+
+    public void closeTicket(TenantContext context, UUID ticket) {
+        permit(context, true);
+        String t = tenant(context);
+        Object[] row = require("SELECT status FROM crm_ticket WHERE tenant_id = ? AND id = ? FOR UPDATE", t, parent(ticket));
+        if ("CLOSED".equals(row[0])) return;
+        db.update("UPDATE crm_ticket SET status = 'CLOSED', closed_by = ?, closed_at = CURRENT_TIMESTAMP(6) WHERE tenant_id = ? AND id = ?",
+                str(context.actorId()), t, str(ticket));
+    }
+
     public List<Map<String, Object>> list(TenantContext context, String resource, UUID parent) {
         permit(context, false);
         String t = tenant(context);
@@ -153,6 +175,10 @@ public class CrmService {
                     SELECT id, channel, purpose, granted, evidence, actor_id, recorded_at FROM crm_consent
                     WHERE tenant_id = ? AND profile_id = ? ORDER BY recorded_at DESC, id DESC
                     """, "id channel purpose granted evidence actorId recordedAt", t, parent(parent));
+            case "tickets" -> rows("""
+                    SELECT id, subject, description, status, created_by, created_at, closed_by, closed_at
+                    FROM crm_ticket WHERE tenant_id = ? AND profile_id = ? ORDER BY created_at DESC, id DESC
+                    """, "id subject description status createdBy createdAt closedBy closedAt", t, parent(parent));
             default -> throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         };
     }
@@ -191,4 +217,5 @@ public class CrmService {
     public record ActivityInput(String type, String note) { }
     public record FollowupInput(String title, Instant dueAt, UUID assigneeId) { }
     public record ConsentInput(String channel, String purpose, boolean granted, String evidence) { }
+    public record TicketInput(String subject, String description) { }
 }

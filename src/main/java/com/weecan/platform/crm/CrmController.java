@@ -21,7 +21,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/tenant/crm")
 public class CrmController {
     private final CrmService crm;
-    public CrmController(CrmService crm) { this.crm = crm; }
+    private final CrmOverviewService overview;
+    public CrmController(CrmService crm, CrmOverviewService overview) { this.crm = crm; this.overview = overview; }
+
+    @GetMapping("/profiles/{id}/overview")
+    public ResponseEntity<Map<String, Object>> overview(@AuthenticationPrincipal TenantContext context, @PathVariable UUID id) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(overview.overview(context, id));
+    }
 
     @GetMapping("/{resource}")
     public ResponseEntity<List<Map<String, Object>>> list(@AuthenticationPrincipal TenantContext context, @PathVariable String resource) {
@@ -92,6 +98,18 @@ public class CrmController {
     public Map<String, UUID> consent(@AuthenticationPrincipal TenantContext context, @PathVariable UUID id,
             @RequestBody CrmService.ConsentInput input) {
         return Map.of("id", crm.consent(context, id, input));
+    }
+
+    @PostMapping("/profiles/{id}/tickets")
+    public Map<String, UUID> ticket(@AuthenticationPrincipal TenantContext context, @PathVariable UUID id,
+            @RequestBody CrmService.TicketInput input) {
+        return Map.of("id", crm.ticket(context, id, input));
+    }
+
+    @PostMapping("/tickets/{id}/close")
+    public ResponseEntity<Void> closeTicket(@AuthenticationPrincipal TenantContext context, @PathVariable UUID id) {
+        crm.closeTicket(context, id);
+        return ResponseEntity.noContent().build();
     }
 
     public record Name(String name) { }

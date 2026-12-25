@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.weecan.platform.crm.CrmService;
 import com.weecan.platform.lms.LearningService;
+import com.weecan.platform.lms.AssessmentService;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -20,6 +22,7 @@ import org.springframework.web.server.ResponseStatusException;
 @EnabledIfEnvironmentVariable(named = "MYSQL_TEST_URL", matches = ".+")
 class LearningCrmIntegrationTest {
     @Autowired LearningService learning;
+    @Autowired AssessmentService assessment;
     @Autowired CrmService crm;
     @Autowired JdbcTemplate jdbc;
 
@@ -69,10 +72,22 @@ class LearningCrmIntegrationTest {
         learning.complete(context, classId, enrollment, lesson);
         learning.complete(context, classId, enrollment, lesson);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM lms_progress WHERE tenant_id = ?", Integer.class, tenant.toString())).isEqualTo(1);
+        UUID assignment = assessment.assignment(context, course, new AssessmentService.AssignmentInput("Exercise", "Answer",
+                new BigDecimal("20"), new BigDecimal("12"), null));
+        assessment.publish(context, assignment);
+        assessment.rule(context, course, new AssessmentService.RuleInput(true, true));
+        assertThatThrownBy(() -> assessment.issue(context, classId, enrollment)).isInstanceOf(ResponseStatusException.class);
+        UUID submission = assessment.submit(context, classId, enrollment, assignment, "Answer");
+        assessment.grade(context, submission, new AssessmentService.GradeInput(new BigDecimal("15"), "Good"));
+        UUID certificate = assessment.issue(context, classId, enrollment);
+        assertThat(assessment.issue(context, classId, enrollment)).isEqualTo(certificate);
+        assessment.revoke(context, certificate, "Correction");
         UUID profile = crm.profile(context, null, new CrmService.ProfileInput("STUDENT", student, "Student", "CUSTOMER"));
         crm.consent(context, profile, new CrmService.ConsentInput("SMS", "course updates", true, "Recorded in person"));
         crm.consent(context, profile, new CrmService.ConsentInput("SMS", "course updates", false, "Withdrawn"));
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM crm_consent WHERE tenant_id = ? AND profile_id = ?",
                 Integer.class, tenant.toString(), profile.toString())).isEqualTo(2);
+        UUID ticket = crm.ticket(context, profile, new CrmService.TicketInput("Question", "Course question"));
+        crm.closeTicket(context, ticket);
     }
 }

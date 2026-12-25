@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>فضای آموزشی و ارتباطات</title>
+  <link rel="stylesheet" href="workspace.css">
+  <script defer src="workspace.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <aside>
+      <div class="brand"><span class="brand-mark">و</span><div><strong>فضای سازمان</strong><small>آموزش و ارتباطات</small></div></div>
+      <nav aria-label="بخش‌ها">
+        <button data-view="learner" class="selected">نمای هنرجو</button>
+        <button data-view="teacher">نمای مدرس</button>
+        <button data-view="crm">پرونده CRM</button>
+      </nav>
+      <p class="side-note">فضای مدیریتی آموزشگاه</p>
+    </aside>
+    <main>
+      <header><div><span class="eyebrow">آموزشگاه و ارتباطات</span><h1 id="heading">نمای هنرجو</h1></div>
+        <span id="mode" class="badge">داده نمونه</span></header>
+      <section class="connection card">
+        <div class="fields">
+          <label>حالت داده<select id="data-mode"><option value="demo">نمونه محلی</option><option value="live">API پروژه</option></select></label>
+          <label class="live-field" hidden>شناسه کلاس<input id="class-id" dir="ltr" placeholder="UUID"></label>
+          <label class="live-field" hidden>شناسه ثبت‌نام<input id="enrollment-id" dir="ltr" placeholder="UUID"></label>
+          <label class="live-field" hidden>شناسه پرونده CRM<input id="profile-id" dir="ltr" placeholder="UUID"></label>
+          <button id="reload" class="primary">نمایش</button>
+        </div>
+      </section>
+      <p id="notice" role="status" aria-live="polite"></p>
+      <div id="content"></div>
+    </main>
+  </div>
+  <dialog id="editor">
+    <form id="edit-form">
+      <h2 id="edit-title"></h2><div id="edit-fields"></div>
+      <div class="actions"><button class="primary" type="submit">ثبت</button><button type="button" id="cancel">انصراف</button></div>
+    </form>
+  </dialog>
+</body>
+</html>
