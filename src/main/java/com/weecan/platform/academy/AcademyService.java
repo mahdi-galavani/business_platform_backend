@@ -4,6 +4,7 @@ import com.github.f4b6a3.uuid.UuidCreator;
 import com.weecan.platform.access.AuthorizationService;
 import com.weecan.platform.audit.AuditEvent;
 import com.weecan.platform.audit.AuditWriter;
+import com.weecan.platform.commerce.InventoryService;
 import com.weecan.platform.identity.TenantContext;
 import com.weecan.platform.shared.JpaQueries;
 import java.math.BigDecimal;
@@ -36,11 +37,13 @@ public class AcademyService {
     private final JpaQueries db;
     private final AuthorizationService authorization;
     private final AuditWriter audit;
+    private final InventoryService inventory;
 
-    public AcademyService(JpaQueries db, AuthorizationService authorization, AuditWriter audit) {
+    public AcademyService(JpaQueries db, AuthorizationService authorization, AuditWriter audit, InventoryService inventory) {
         this.db = db;
         this.authorization = authorization;
         this.audit = audit;
+        this.inventory = inventory;
     }
 
     public UUID savePerson(TenantContext context, UUID id, PersonInput input, UUID correlation) {
@@ -266,6 +269,7 @@ public class AcademyService {
                     tenant, classId.toString()) > 0)) throw conflict("Class sessions have not finished");
         String status = complete ? "COMPLETED" : "CANCELLED";
         String explanation = complete ? optional(reason, 500) : required(reason, 500);
+        inventory.settle(context, "ACADEMY", enrollmentId, false);
         db.update("UPDATE academy_enrollment SET status = ? WHERE tenant_id = ? AND class_id = ? AND id = ?",
                 status, tenant, classId.toString(), enrollmentId.toString());
         event(context, enrollmentId, "ENROLLMENT_" + status, explanation, correlation);
@@ -286,6 +290,7 @@ public class AcademyService {
         if (count("SELECT COUNT(*) FROM academy_waitlist WHERE tenant_id = ? AND class_id = ? AND status = 'WAITING'",
                 tenant, targetClass.toString()) > 0) throw conflict("Promote the first waiting student");
         UUID result = enrollLocked(context, targetClass, UUID.fromString((String) source[0]), discount, target, correlation);
+        inventory.settle(context, "ACADEMY", enrollmentId, false);
         db.update("UPDATE academy_enrollment SET status = 'TRANSFERRED' WHERE tenant_id = ? AND class_id = ? AND id = ?",
                 tenant, sourceClass.toString(), enrollmentId.toString());
         event(context, enrollmentId, "ENROLLMENT_TRANSFERRED", explanation + " -> " + result, correlation);
@@ -297,6 +302,10 @@ public class AcademyService {
         String tenant = tenant(context);
         openClass(tenant, classId);
         String explanation = required(reason, 500);
+        List<String> enrollments = db.list("""
+                SELECT id FROM academy_enrollment WHERE tenant_id = ? AND class_id = ? AND status = 'ENROLLED' ORDER BY id
+                """, row -> (String) row[0], tenant, classId.toString());
+        for (String enrollment : enrollments) inventory.settle(context, "ACADEMY", UUID.fromString(enrollment), false);
         db.update("UPDATE academy_class SET status = 'CANCELLED' WHERE tenant_id = ? AND id = ?", tenant, classId.toString());
         db.update("UPDATE academy_enrollment SET status = 'CANCELLED' WHERE tenant_id = ? AND class_id = ? AND status = 'ENROLLED'",
                 tenant, classId.toString());
@@ -305,6 +314,41 @@ public class AcademyService {
         db.update("UPDATE academy_session SET status = 'CANCELLED' WHERE tenant_id = ? AND class_id = ? AND status = 'SCHEDULED'",
                 tenant, classId.toString());
         event(context, classId, "CLASS_CANCELLED", explanation, correlation);
+    }
+
+    /** کیت دوره را برای ثبت‌نام در محل مشخص رزرو یا هنگام تحویل از انبار خارج می‌کند. */
+    public void kit(TenantContext context, UUID classId, UUID enrollmentId, UUID warehouse, UUID location,
+            boolean consume, UUID correlation) {
+        write(context);
+        String t = tenant(context);
+        ClassRow courseClass = openClass(t, classId);
+        activeEnrollment(t, classId, enrollmentId);
+        List<Object[]> existing = db.list("""
+                SELECT warehouse_id, location_id, status FROM inventory_reservation
+                WHERE tenant_id = ? AND source_type = 'ACADEMY' AND source_id = ?
+                """, row -> row, t, enrollmentId.toString());
+        if (consume) {
+            if (existing.isEmpty()) throw conflict("Kit is not reserved");
+            if (existing.stream().allMatch(row -> "CONSUMED".equals(row[2]))) return;
+            if (existing.stream().anyMatch(row -> !"HELD".equals(row[2]))) throw conflict("Kit is not reserved");
+            inventory.settle(context, "ACADEMY", enrollmentId, true);
+        } else {
+            if (warehouse == null || location == null) throw invalid();
+            if (!existing.isEmpty()) {
+                if (existing.stream().allMatch(row -> warehouse.toString().equals(row[0])
+                        && location.toString().equals(row[1]) && "HELD".equals(row[2]))) return;
+                throw conflict("Kit already processed");
+            }
+            Map<UUID, BigDecimal> items = new HashMap<>();
+            db.list("SELECT product_id, quantity FROM academy_kit_item WHERE tenant_id = ? AND course_id = ?",
+                    row -> {
+                        items.put(UUID.fromString((String) row[0]), (BigDecimal) row[1]);
+                        return true;
+                    }, t, courseClass.courseId());
+            if (items.isEmpty()) throw conflict("Course has no kit");
+            inventory.hold(context, "ACADEMY", enrollmentId, warehouse, location, items);
+        }
+        event(context, enrollmentId, consume ? "KIT_CONSUMED" : "KIT_RESERVED", null, correlation);
     }
 
     public void completeClass(TenantContext context, UUID classId, UUID correlation) {

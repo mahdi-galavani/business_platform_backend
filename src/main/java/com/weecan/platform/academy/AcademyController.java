@@ -131,6 +131,19 @@ public class AcademyController {
         academy.finishEnrollment(context, classId, enrollmentId, false, input.reason(), correlation(correlation));
         return done();
     }
+    @PostMapping("/classes/{classId}/enrollments/{enrollmentId}/kit/reserve")
+    public ResponseEntity<Void> reserveKit(@AuthenticationPrincipal TenantContext context, @PathVariable UUID classId,
+            @PathVariable UUID enrollmentId, @RequestBody KitLocation input,
+            @RequestHeader(name="X-Correlation-ID", required=false) String correlation) {
+        academy.kit(context, classId, enrollmentId, input.warehouseId(), input.locationId(), false, correlation(correlation));
+        return done();
+    }
+    @PostMapping("/classes/{classId}/enrollments/{enrollmentId}/kit/consume")
+    public ResponseEntity<Void> consumeKit(@AuthenticationPrincipal TenantContext context, @PathVariable UUID classId,
+            @PathVariable UUID enrollmentId, @RequestHeader(name="X-Correlation-ID", required=false) String correlation) {
+        academy.kit(context, classId, enrollmentId, null, null, true, correlation(correlation));
+        return done();
+    }
     @PostMapping("/classes/{classId}/enrollments/{enrollmentId}/complete")
     public ResponseEntity<Void> completeEnrollment(@AuthenticationPrincipal TenantContext context, @PathVariable UUID classId,
             @PathVariable UUID enrollmentId, @RequestHeader(name="X-Correlation-ID", required=false) String correlation) {
@@ -178,4 +191,5 @@ public class AcademyController {
     public record Discount(BigDecimal discount) { }
     public record Transfer(UUID targetClassId, BigDecimal discount, String reason) { }
     public record Attendance(String status) { }
+    public record KitLocation(UUID warehouseId, UUID locationId) { }
 }

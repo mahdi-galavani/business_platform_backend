@@ -8,6 +8,7 @@ com\weecan\platform\tenant\TenantProfileSecurityIntegrationTest$1.class
 com\weecan\platform\audit\AuditWriterIntegrationTest.class
 com\weecan\platform\access\AuthorizationServiceIntegrationTest.class
 com\weecan\platform\config\SecurityConfigurationTest$TestWebConfiguration.class
+com\weecan\platform\commerce\OrderTotalsTest.class
 com\weecan\platform\cms\CmsPublicPageCacheTest.class
 com\weecan\platform\config\SecurityConfigurationTest$ProbeController.class
 com\weecan\platform\config\SecurityConfigurationTest.class
@@ -15,4 +16,5 @@ com\weecan\platform\identity\AuthenticationIntegrationTest$1.class
 com\weecan\platform\TestSchema.class
 com\weecan\platform\integration\MockGatewayConfigurationTest.class
 com\weecan\platform\identity\AcademyEnrollmentIntegrationTest.class
+com\weecan\platform\identity\InventoryReservationIntegrationTest.class
 com\weecan\platform\tenant\TenantProfileSecurityIntegrationTest$2.class

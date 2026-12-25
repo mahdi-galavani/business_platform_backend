@@ -14,6 +14,10 @@ D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\B
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\cms\CmsController.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\cms\CmsPublicPageCache.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\cms\CmsService.java
+D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\commerce\InventoryController.java
+D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\commerce\InventoryService.java
+D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\commerce\OrderController.java
+D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\commerce\OrderService.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\config\ApiExceptionHandler.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\config\HealthController.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\config\PersistenceUnitFactory.java

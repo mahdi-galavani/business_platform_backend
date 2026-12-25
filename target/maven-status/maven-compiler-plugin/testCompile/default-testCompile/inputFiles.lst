@@ -2,11 +2,13 @@ D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\a
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\access\AuthorizationServiceIntegrationTest.java
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\audit\AuditWriterIntegrationTest.java
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\cms\CmsPublicPageCacheTest.java
+D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\commerce\OrderTotalsTest.java
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\config\SecurityConfigurationTest.java
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\FoundationSchemaTest.java
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\identity\AcademyEnrollmentIntegrationTest.java
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\identity\AuthenticationIntegrationTest.java
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\identity\IdentityConfigurationTest.java
+D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\identity\InventoryReservationIntegrationTest.java
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\identity\LoginRateLimiterIntegrationTest.java
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\integration\MockGatewayConfigurationTest.java
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\tenant\TenantProfileSecurityIntegrationTest.java

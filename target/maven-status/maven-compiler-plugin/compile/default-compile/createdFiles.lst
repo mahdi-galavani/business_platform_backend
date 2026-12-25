@@ -1,5 +1,6 @@
 com\weecan\platform\access\AuthorizationService.class
 com\weecan\platform\integration\MockGatewayConfiguration.class
+com\weecan\platform\commerce\InventoryController.class
 com\weecan\platform\access\PlatformPermissionEntity.class
 com\weecan\platform\tenant\TenantModuleService$RegistryModule.class
 com\weecan\platform\tenant\TenantBrandingController.class
@@ -16,6 +17,7 @@ com\weecan\platform\academy\AcademyService$ClassRow.class
 com\weecan\platform\tenant\TenantAccessController$InvitationRequest.class
 com\weecan\platform\config\ShedLockEntity.class
 com\weecan\platform\tenant\TenantAccessController$MembershipState.class
+com\weecan\platform\commerce\OrderService$Checkout.class
 com\weecan\platform\tenant\TenantModuleService$SetModules.class
 com\weecan\platform\config\SchedulingConfiguration.class
 com\weecan\platform\identity\IdentityQueries.class
@@ -26,6 +28,8 @@ com\weecan\platform\BusinessPlatformApplication.class
 com\weecan\platform\tenant\TenantInvitationEntity.class
 com\weecan\platform\cms\CmsService$SitemapPage.class
 com\weecan\platform\tenant\TenantAccessService$RoleView.class
+com\weecan\platform\academy\AcademyController$KitLocation.class
+com\weecan\platform\commerce\OrderService$ReturnInput.class
 com\weecan\platform\tenant\TenantBrandingEntity.class
 com\weecan\platform\tenant\RolePermissionEntity$RolePermissionId.class
 com\weecan\platform\academy\AcademyController$Attendance.class
@@ -36,8 +40,10 @@ com\weecan\platform\tenant\RolePermissionEntity.class
 com\weecan\platform\identity\MfaController$ConfirmationRequest.class
 com\weecan\platform\tenant\TenantBrandingService.class
 com\weecan\platform\integration\NotificationGateway.class
+com\weecan\platform\commerce\InventoryService$StockKey.class
 com\weecan\platform\cms\CmsPublicPageCache$1.class
 com\weecan\platform\audit\AuditEvent$Outcome.class
+com\weecan\platform\commerce\OrderController$Quantity.class
 com\weecan\platform\academy\AcademyController$SessionChange.class
 com\weecan\platform\identity\LoginRateLimitEntity.class
 com\weecan\platform\config\PersistenceUnitFactory.class
@@ -49,6 +55,7 @@ com\weecan\platform\access\PlatformModuleEntity.class
 com\weecan\platform\tenant\TenantModuleService$ModuleView.class
 com\weecan\platform\tenant\TenantRoleEntity.class
 com\weecan\platform\tenant\TenantAccessController.class
+com\weecan\platform\commerce\OrderService.class
 com\weecan\platform\tenant\TenantModuleService.class
 com\weecan\platform\tenant\TenantModuleEntity.class
 com\weecan\platform\tenant\TenantEntity.class
@@ -75,7 +82,9 @@ com\weecan\platform\cms\CmsPublicPageCache$CacheEntry.class
 com\weecan\platform\integration\PaymentGateway$PaymentResult.class
 com\weecan\platform\tenant\TenantModuleEntity$TenantModuleId.class
 com\weecan\platform\academy\AcademyController$Reason.class
+com\weecan\platform\commerce\InventoryController$Name.class
 com\weecan\platform\academy\AcademyController$Transfer.class
+com\weecan\platform\commerce\InventoryService$MoveInput.class
 com\weecan\platform\academy\AcademyService.class
 com\weecan\platform\integration\NotificationGateway$NotificationResult.class
 com\weecan\platform\identity\InvitationAcceptanceController.class
@@ -106,6 +115,7 @@ com\weecan\platform\identity\AuthSessionEntity.class
 com\weecan\platform\tenant\TenantAccessService.class
 com\weecan\platform\config\SecurityConfiguration.class
 com\weecan\platform\tenant\TenantMembershipEntity.class
+com\weecan\platform\commerce\OrderController.class
 com\weecan\platform\tenant\TenantInvitationService$Invitation.class
 com\weecan\platform\cms\CmsService$SitemapTenant.class
 com\weecan\platform\tenant\TenantInvitationService$IssuedInvitation.class
@@ -114,9 +124,13 @@ com\weecan\platform\academy\AcademyService$KitItem.class
 com\weecan\platform\tenant\TenantRoleEntity$TenantRoleId.class
 com\weecan\platform\tenant\TenantAccessController$RoleRequest.class
 com\weecan\platform\academy\AcademyService$SessionInput.class
+com\weecan\platform\commerce\InventoryService.class
+com\weecan\platform\commerce\InventoryService$ProductInput.class
 com\weecan\platform\access\ModuleDependencyEntity.class
 com\weecan\platform\tenant\MembershipRoleEntity$MembershipRoleId.class
 com\weecan\platform\cms\CmsService$PublicPageSummary.class
+com\weecan\platform\commerce\InventoryService$TransferInput.class
+com\weecan\platform\commerce\InventoryController$Minimum.class
 com\weecan\platform\tenant\TenantProvisioningService.class
 com\weecan\platform\cms\CmsService$ManagedPage.class
 com\weecan\platform\identity\MfaController.class
