@@ -44,6 +44,8 @@ D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\i
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\integration\MockGatewayConfiguration.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\integration\NotificationGateway.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\integration\PaymentGateway.java
+D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\purchasing\PurchasingController.java
+D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\purchasing\PurchasingService.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\shared\JpaQueries.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\tenant\MembershipRoleEntity.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\tenant\ProvisioningConfiguration.java

@@ -244,6 +244,18 @@ public class InventoryService {
         change(t, context, key, amount, "RETURN", request, 0, order, null);
     }
 
+    /** دریافت یا برگشت خرید را همراه سند مبدأ در تراکنش خرید ثبت می‌کند. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void purchaseMovement(TenantContext context, StockKey key, BigDecimal delta, UUID movementId,
+            UUID documentId, boolean receipt) {
+        quantity(delta, false);
+        if (receipt != (delta.signum() > 0) || movementId == null || documentId == null) throw invalid();
+        String type = receipt ? "PURCHASE_RECEIPT" : "PURCHASE_RETURN";
+        String t = tenant(context);
+        if (!operation(t, movementId, type + "|" + key + "|" + delta.stripTrailingZeros().toPlainString() + "|" + documentId)) return;
+        change(t, context, key, delta, type, movementId, 0, documentId, null);
+    }
+
     private boolean operation(String t, UUID request, String fingerprint) {
         int inserted = db.update("""
                 INSERT IGNORE INTO inventory_operation (tenant_id, request_id, fingerprint) VALUES (?, ?, ?)
