@@ -1,4 +1,4 @@
-CREATE TABLE platform_module (
+CREATE TABLE IF NOT EXISTS platform_module (
     module_key VARCHAR(100) NOT NULL PRIMARY KEY,
     contract_version VARCHAR(32) NOT NULL,
     status VARCHAR(20) NOT NULL,
@@ -6,7 +6,7 @@ CREATE TABLE platform_module (
     CONSTRAINT chk_platform_module_status CHECK (status IN ('ACTIVE', 'DEPRECATED', 'SUSPENDED'))
 );
 
-CREATE TABLE module_dependency (
+CREATE TABLE IF NOT EXISTS module_dependency (
     module_key VARCHAR(100) NOT NULL,
     dependency_key VARCHAR(100) NOT NULL,
     dependency_type VARCHAR(20) NOT NULL,
@@ -79,4 +79,5 @@ FROM tenant
 CROSS JOIN (
     SELECT 'tenant' AS module_key UNION ALL SELECT 'identity' UNION ALL SELECT 'audit' UNION ALL SELECT 'settings'
 ) core
+WHERE TRUE
 ON DUPLICATE KEY UPDATE enabled = TRUE;

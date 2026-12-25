@@ -1,8 +1,10 @@
+D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\academy\AcademyController.java
+D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\academy\AcademyService.java
+D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\academy\JalaliCalendar.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\access\AuthorizationService.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\access\ModuleDependencyEntity.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\access\PlatformModuleEntity.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\access\PlatformPermissionEntity.java
-D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\access\RegistryDataInitializer.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\audit\AuditEvent.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\audit\AuditLogEntity.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\audit\AuditWriter.java
