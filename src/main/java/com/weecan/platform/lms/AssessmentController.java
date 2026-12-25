@@ -27,6 +27,12 @@ public class AssessmentController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(assessment.list(context, resource, parent));
     }
 
+    @GetMapping("/classes/{classId}/enrollments/{enrollment}/report")
+    public ResponseEntity<Map<String, Object>> report(@AuthenticationPrincipal TenantContext context,
+            @PathVariable UUID classId, @PathVariable UUID enrollment) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(assessment.report(context, classId, enrollment));
+    }
+
     @PostMapping("/courses/{course}/assignments")
     public Map<String, UUID> assignment(@AuthenticationPrincipal TenantContext context, @PathVariable UUID course,
             @RequestBody AssessmentService.AssignmentInput input) {

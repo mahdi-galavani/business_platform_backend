@@ -77,8 +77,10 @@ class LearningCrmIntegrationTest {
         assessment.publish(context, assignment);
         assessment.rule(context, course, new AssessmentService.RuleInput(true, true));
         assertThatThrownBy(() -> assessment.issue(context, classId, enrollment)).isInstanceOf(ResponseStatusException.class);
+        assertThat(assessment.report(context, classId, enrollment)).containsEntry("eligible", false);
         UUID submission = assessment.submit(context, classId, enrollment, assignment, "Answer");
         assessment.grade(context, submission, new AssessmentService.GradeInput(new BigDecimal("15"), "Good"));
+        assertThat(assessment.report(context, classId, enrollment)).containsEntry("eligible", true);
         UUID certificate = assessment.issue(context, classId, enrollment);
         assertThat(assessment.issue(context, classId, enrollment)).isEqualTo(certificate);
         assessment.revoke(context, certificate, "Correction");
@@ -87,6 +89,10 @@ class LearningCrmIntegrationTest {
         crm.consent(context, profile, new CrmService.ConsentInput("SMS", "course updates", false, "Withdrawn"));
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM crm_consent WHERE tenant_id = ? AND profile_id = ?",
                 Integer.class, tenant.toString(), profile.toString())).isEqualTo(2);
+        crm.profile(context, profile, new CrmService.ProfileInput("STUDENT", student, "Student", "LEAD"));
+        crm.profile(context, profile, new CrmService.ProfileInput("STUDENT", student, "Student", "CUSTOMER"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM crm_lifecycle_history WHERE tenant_id = ? AND profile_id = ?",
+                Integer.class, tenant.toString(), profile.toString())).isEqualTo(3);
         UUID ticket = crm.ticket(context, profile, new CrmService.TicketInput("Question", "Course question"));
         crm.closeTicket(context, ticket);
     }

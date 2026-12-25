@@ -53,6 +53,12 @@ D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\l
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\lms\AssessmentService.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\lms\LearningController.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\lms\LearningService.java
+D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\notifications\NotificationController.java
+D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\notifications\NotificationProvider.java
+D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\notifications\NotificationQueue.java
+D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\notifications\NotificationService.java
+D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\notifications\NotificationWorker.java
+D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\notifications\SimulatedNotificationProvider.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\purchasing\PurchasingController.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\purchasing\PurchasingService.java
 D:\porjects\WEECAN\business_platform\backend\src\main\java\com\weecan\platform\shared\JpaQueries.java

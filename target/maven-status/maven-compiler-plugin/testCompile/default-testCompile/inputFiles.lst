@@ -12,8 +12,10 @@ D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\i
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\identity\InventoryReservationIntegrationTest.java
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\identity\LearningCrmIntegrationTest.java
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\identity\LoginRateLimiterIntegrationTest.java
+D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\identity\NotificationOutboxIntegrationTest.java
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\identity\PurchasingIntegrationTest.java
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\integration\MockGatewayConfigurationTest.java
+D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\notifications\NotificationTemplateTest.java
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\purchasing\PurchasingTotalsTest.java
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\tenant\TenantProfileSecurityIntegrationTest.java
 D:\porjects\WEECAN\business_platform\backend\src\test\java\com\weecan\platform\TestSchema.java

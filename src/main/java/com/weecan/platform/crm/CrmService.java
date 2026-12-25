@@ -47,12 +47,14 @@ public class CrmService {
             id = id();
             db.update("INSERT INTO crm_profile (tenant_id, id, party_type, party_id, display_name, lifecycle) VALUES (?, ?, ?, ?, ?, ?)",
                     t, str(id), input.partyType(), str(input.partyId()), name, input.lifecycle());
+            lifecycle(t, id, null, input.lifecycle(), context.actorId());
         } else {
             Object[] existing = lockProfile(t, id);
             if (!input.partyType().equals(existing[0]) || !str(input.partyId()).equals(existing[1]))
                 throw conflict("Profile reference cannot be changed");
             db.update("UPDATE crm_profile SET display_name = ?, lifecycle = ? WHERE tenant_id = ? AND id = ?",
                     name, input.lifecycle(), t, str(id));
+            if (!input.lifecycle().equals(existing[2])) lifecycle(t, id, (String) existing[2], input.lifecycle(), context.actorId());
         }
         return id;
     }
@@ -179,12 +181,37 @@ public class CrmService {
                     SELECT id, subject, description, status, created_by, created_at, closed_by, closed_at
                     FROM crm_ticket WHERE tenant_id = ? AND profile_id = ? ORDER BY created_at DESC, id DESC
                     """, "id subject description status createdBy createdAt closedBy closedAt", t, parent(parent));
+            case "lifecycle-history" -> rows("""
+                    SELECT revision_number, previous_state, current_state, actor_id, recorded_at
+                    FROM crm_lifecycle_history WHERE tenant_id = ? AND profile_id = ? ORDER BY revision_number
+                    """, "revision previousState currentState actorId recordedAt", t, parent(parent));
+            case "preferences" -> rows("""
+                    SELECT c.channel, c.purpose, c.granted, c.recorded_at FROM crm_consent c
+                    WHERE c.tenant_id = ? AND c.profile_id = ? AND NOT EXISTS (
+                        SELECT 1 FROM crm_consent newer WHERE newer.tenant_id = c.tenant_id AND newer.profile_id = c.profile_id
+                        AND newer.channel = c.channel AND newer.purpose = c.purpose
+                        AND (newer.recorded_at > c.recorded_at OR (newer.recorded_at = c.recorded_at AND newer.id > c.id))
+                    ) ORDER BY c.channel, c.purpose
+                    """, "channel purpose granted recordedAt", t, parent(parent));
+            case "lifecycle-report" -> rows("""
+                    SELECT lifecycle, COUNT(*) AS profile_count FROM crm_profile
+                    WHERE tenant_id = ? GROUP BY lifecycle
+                    """, "lifecycle count", t);
             default -> throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         };
     }
 
     private Object[] lockProfile(String t, UUID id) {
-        return require("SELECT party_type, party_id FROM crm_profile WHERE tenant_id = ? AND id = ? FOR UPDATE", t, parent(id));
+        return require("SELECT party_type, party_id, lifecycle FROM crm_profile WHERE tenant_id = ? AND id = ? FOR UPDATE", t, parent(id));
+    }
+    private void lifecycle(String t, UUID profile, String previous, String current, UUID actor) {
+        long revision = db.count("""
+                SELECT COALESCE(MAX(revision_number), 0) FROM crm_lifecycle_history WHERE tenant_id = ? AND profile_id = ?
+                """, t, str(profile)) + 1;
+        db.update("""
+                INSERT INTO crm_lifecycle_history (tenant_id, profile_id, revision_number, previous_state, current_state, actor_id)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """, t, str(profile), revision, previous, current, str(actor));
     }
     private void permit(TenantContext c, boolean write) {
         if (c == null || !authorization.hasTenantWidePermission(c.tenantId(), c.actorId(), "crm", write ? "crm.manage" : "crm.read"))

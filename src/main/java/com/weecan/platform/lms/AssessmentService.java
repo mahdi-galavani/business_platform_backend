@@ -7,6 +7,7 @@ import com.weecan.platform.shared.JpaQueries;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -122,36 +123,8 @@ public class AssessmentService {
                 SELECT id FROM lms_certificate WHERE tenant_id = ? AND class_id = ? AND enrollment_id = ? AND status = 'ISSUED'
                 """, row -> row, t, str(classId), str(enrollment));
         if (!existing.isEmpty()) return UUID.fromString((String) existing.getFirst()[0]);
-        Object[] rule = require("""
-                SELECT revision_number, require_lessons, require_assignments FROM lms_certificate_rule
-                WHERE tenant_id = ? AND course_id = ? ORDER BY revision_number DESC LIMIT 1
-                """, t, str(course));
-        if (Boolean.TRUE.equals(rule[1])) {
-            long total = db.count("SELECT COUNT(*) FROM lms_lesson WHERE tenant_id = ? AND course_id = ? AND published = TRUE", t, str(course));
-            long done = db.count("""
-                    SELECT COUNT(*) FROM lms_progress p JOIN lms_lesson l ON l.tenant_id = p.tenant_id AND l.id = p.lesson_id
-                    WHERE p.tenant_id = ? AND p.class_id = ? AND p.enrollment_id = ? AND p.course_id = ? AND l.published = TRUE
-                    """, t, str(classId), str(enrollment), str(course));
-            if (total == 0 || done != total) throw conflict("Published lessons are not complete");
-        }
-        if (Boolean.TRUE.equals(rule[2])) {
-            List<Object[]> assignments = db.list("""
-                    SELECT id, pass_score FROM lms_assignment WHERE tenant_id = ? AND course_id = ? AND published = TRUE
-                    """, row -> row, t, str(course));
-            if (assignments.isEmpty()) throw conflict("No published assignments");
-            for (Object[] a : assignments) {
-                Object[] latest = requireOrEmpty("""
-                        SELECT id FROM lms_submission WHERE tenant_id = ? AND class_id = ? AND enrollment_id = ? AND assignment_id = ?
-                        ORDER BY attempt_number DESC LIMIT 1
-                        """, t, str(classId), str(enrollment), a[0]);
-                if (latest == null) throw conflict("Assignment has no submission");
-                List<Object[]> latestGrade = db.list("""
-                        SELECT score FROM lms_grade WHERE tenant_id = ? AND submission_id = ? ORDER BY revision_number DESC LIMIT 1
-                        """, row -> row, t, latest[0]);
-                if (latestGrade.isEmpty() || ((BigDecimal) latestGrade.getFirst()[0]).compareTo((BigDecimal) a[1]) < 0)
-                    throw conflict("Latest assignment attempt has not passed");
-            }
-        }
+        Evaluation evaluation = evaluate(t, classId, enrollment, course, (String) e[1]);
+        if (!evaluation.blockers().isEmpty()) throw conflict(String.join("; ", evaluation.blockers()));
         Object[] names = require("""
                 SELECT p.display_name, c.title FROM academy_enrollment e JOIN academy_person p
                 ON p.tenant_id = e.tenant_id AND p.id = e.student_id JOIN academy_course c
@@ -161,9 +134,70 @@ public class AssessmentService {
         db.update("""
                 INSERT INTO lms_certificate (tenant_id, id, class_id, enrollment_id, course_id, rule_revision,
                 student_name, course_title, status, issued_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ISSUED', ?)
-                """, t, str(result), str(classId), str(enrollment), str(course), rule[0], names[0], names[1], str(context.actorId()));
+                """, t, str(result), str(classId), str(enrollment), str(course), evaluation.ruleRevision(), names[0], names[1], str(context.actorId()));
         return result;
     }
+
+    /** وضعیت درس‌ها، آخرین نمره‌ها و شروط صدور را برای یک ثبت‌نام گزارش می‌کند. */
+    public Map<String, Object> report(TenantContext context, UUID classId, UUID enrollment) {
+        permit(context, false);
+        String t = tenant(context);
+        Object[] e = enrollment(t, classId, enrollment);
+        UUID course = UUID.fromString((String) e[0]);
+        Evaluation evaluation = evaluate(t, classId, enrollment, course, (String) e[1]);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("courseId", course); result.put("enrollmentStatus", e[1]);
+        result.put("publishedLessons", evaluation.totalLessons()); result.put("completedLessons", evaluation.completedLessons());
+        result.put("assignments", evaluation.assignments()); result.put("ruleRevision", evaluation.ruleRevision());
+        result.put("eligible", evaluation.blockers().isEmpty()); result.put("blockers", evaluation.blockers());
+        return result;
+    }
+
+    private Evaluation evaluate(String t, UUID classId, UUID enrollment, UUID course, String status) {
+        List<String> blockers = new ArrayList<>();
+        if (!List.of("ENROLLED", "COMPLETED").contains(status)) blockers.add("Enrollment is not eligible");
+        long total = db.count("SELECT COUNT(*) FROM lms_lesson WHERE tenant_id = ? AND course_id = ? AND published = TRUE", t, str(course));
+        long done = db.count("""
+                SELECT COUNT(*) FROM lms_progress p JOIN lms_lesson l ON l.tenant_id = p.tenant_id AND l.id = p.lesson_id
+                WHERE p.tenant_id = ? AND p.class_id = ? AND p.enrollment_id = ? AND p.course_id = ? AND l.published = TRUE
+                """, t, str(classId), str(enrollment), str(course));
+        Object[] rule = requireOrEmpty("""
+                SELECT revision_number, require_lessons, require_assignments FROM lms_certificate_rule
+                WHERE tenant_id = ? AND course_id = ? ORDER BY revision_number DESC LIMIT 1
+                """, t, str(course));
+        if (rule == null) blockers.add("Certificate rule is not configured");
+        if (rule != null && Boolean.TRUE.equals(rule[1]) && (total == 0 || done != total))
+            blockers.add("Published lessons are not complete");
+        List<Object[]> assignments = db.list("""
+                SELECT id, title, max_score, pass_score FROM lms_assignment
+                WHERE tenant_id = ? AND course_id = ? AND published = TRUE ORDER BY title, id
+                """, row -> row, t, str(course));
+        List<Map<String, Object>> results = new ArrayList<>();
+        boolean allPassed = !assignments.isEmpty();
+        for (Object[] a : assignments) {
+            Object[] latest = requireOrEmpty("""
+                    SELECT id, attempt_number FROM lms_submission WHERE tenant_id = ? AND class_id = ?
+                    AND enrollment_id = ? AND assignment_id = ? ORDER BY attempt_number DESC LIMIT 1
+                    """, t, str(classId), str(enrollment), a[0]);
+            Object[] grade = latest == null ? null : requireOrEmpty("""
+                    SELECT score, feedback, revision_number FROM lms_grade
+                    WHERE tenant_id = ? AND submission_id = ? ORDER BY revision_number DESC LIMIT 1
+                    """, t, latest[0]);
+            boolean passed = grade != null && ((BigDecimal) grade[0]).compareTo((BigDecimal) a[3]) >= 0;
+            allPassed &= passed;
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", a[0]); item.put("title", a[1]); item.put("maxScore", a[2]); item.put("passScore", a[3]);
+            item.put("submissionId", latest == null ? null : latest[0]); item.put("attempt", latest == null ? null : latest[1]);
+            item.put("score", grade == null ? null : grade[0]); item.put("feedback", grade == null ? null : grade[1]);
+            item.put("gradeRevision", grade == null ? null : grade[2]); item.put("passed", passed);
+            results.add(item);
+        }
+        if (rule != null && Boolean.TRUE.equals(rule[2]) && !allPassed) blockers.add("Published assignments have not all passed");
+        return new Evaluation(rule == null ? null : rule[0], total, done, results, blockers);
+    }
+
+    private record Evaluation(Object ruleRevision, long totalLessons, long completedLessons,
+            List<Map<String, Object>> assignments, List<String> blockers) { }
 
     public void revoke(TenantContext context, UUID certificate, String reason) {
         permit(context, true);

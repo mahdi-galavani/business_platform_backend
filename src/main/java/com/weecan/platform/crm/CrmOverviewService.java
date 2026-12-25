@@ -39,7 +39,7 @@ public class CrmOverviewService {
         String type = (String) row[0], party = (String) row[1];
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("profile", Map.of("id", p, "partyType", type, "partyId", party, "displayName", row[2], "lifecycle", row[3]));
-        for (String section : List.of("activities", "followups", "profile-segments", "consents", "tickets"))
+        for (String section : List.of("activities", "followups", "profile-segments", "consents", "preferences", "lifecycle-history", "tickets"))
             result.put(section, crm.list(context, section, profile));
         if ("USER".equals(type) && allowed(context, "commerce", "commerce.read")) {
             result.put("salesOrders", rows("""
