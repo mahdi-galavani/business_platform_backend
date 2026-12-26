@@ -27,21 +27,21 @@ public class LearningController {
     private final LearningService learning;
     public LearningController(LearningService learning) { this.learning = learning; }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'lms.read')")
+    @PreAuthorize("hasRole('lms.read')")
     @GetMapping("/{resource}/{parent}")
     public ResponseEntity<List<Map<String, Object>>> list(@AuthenticationPrincipal TenantContext context,
             @PathVariable String resource, @PathVariable UUID parent) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(learning.list(context, resource, parent));
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'lms.manage')")
+    @PreAuthorize("hasRole('lms.manage')")
     @PostMapping("/courses/{course}/chapters")
     public Map<String, UUID> chapter(@AuthenticationPrincipal TenantContext context, @PathVariable UUID course,
             @RequestBody LearningService.ChapterInput input) {
         return Map.of("id", learning.chapter(context, course, input));
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'lms.manage')")
+    @PreAuthorize("hasRole('lms.manage')")
     @PutMapping("/courses/{course}/chapters/{chapter}")
     public ResponseEntity<Void> updateChapter(@AuthenticationPrincipal TenantContext context, @PathVariable UUID course,
             @PathVariable UUID chapter, @RequestBody LearningService.ChapterInput input) {
@@ -49,35 +49,35 @@ public class LearningController {
         return ResponseEntity.noContent().build();
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'lms.manage')")
+    @PreAuthorize("hasRole('lms.manage')")
     @PostMapping("/chapters/{chapter}/lessons")
     public Map<String, UUID> lesson(@AuthenticationPrincipal TenantContext context, @PathVariable UUID chapter,
             @RequestBody LearningService.LessonInput input) {
         return Map.of("id", learning.lesson(context, chapter, null, input));
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'lms.manage')")
+    @PreAuthorize("hasRole('lms.manage')")
     @PutMapping("/chapters/{chapter}/lessons/{lesson}")
     public Map<String, UUID> update(@AuthenticationPrincipal TenantContext context, @PathVariable UUID chapter,
             @PathVariable UUID lesson, @RequestBody LearningService.LessonInput input) {
         return Map.of("id", learning.lesson(context, chapter, lesson, input));
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'lms.manage')")
+    @PreAuthorize("hasRole('lms.manage')")
     @PostMapping("/lessons/{lesson}/publish")
     public ResponseEntity<Void> publish(@AuthenticationPrincipal TenantContext context, @PathVariable UUID lesson) {
         learning.publish(context, lesson);
         return ResponseEntity.noContent().build();
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'lms.manage')")
+    @PreAuthorize("hasRole('lms.manage')")
     @PostMapping("/lessons/{lesson}/media")
     public Map<String, UUID> media(@AuthenticationPrincipal TenantContext context, @PathVariable UUID lesson,
             @RequestBody LearningService.MediaInput input) {
         return Map.of("id", learning.media(context, lesson, input));
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'lms.manage')")
+    @PreAuthorize("hasRole('lms.manage')")
     @DeleteMapping("/lessons/{lesson}/media/{media}")
     public ResponseEntity<Void> removeMedia(@AuthenticationPrincipal TenantContext context, @PathVariable UUID lesson,
             @PathVariable UUID media) {
@@ -85,20 +85,20 @@ public class LearningController {
         return ResponseEntity.noContent().build();
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'lms.read')")
+    @PreAuthorize("hasRole('lms.read')")
     @GetMapping("/workspace/classes/{classId}")
     public ResponseEntity<Map<String, Object>> classroom(@AuthenticationPrincipal TenantContext context, @PathVariable UUID classId) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(learning.classroom(context, classId));
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'lms.read')")
+    @PreAuthorize("hasRole('lms.read')")
     @GetMapping("/workspace/classes/{classId}/enrollments/{enrollment}")
     public ResponseEntity<Map<String, Object>> learner(@AuthenticationPrincipal TenantContext context,
             @PathVariable UUID classId, @PathVariable UUID enrollment) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(learning.learner(context, classId, enrollment));
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'lms.manage')")
+    @PreAuthorize("hasRole('lms.manage')")
     @PostMapping("/classes/{classId}/enrollments/{enrollment}/lessons/{lesson}/complete")
     public ResponseEntity<Void> complete(@AuthenticationPrincipal TenantContext context, @PathVariable UUID classId,
             @PathVariable UUID enrollment, @PathVariable UUID lesson) {

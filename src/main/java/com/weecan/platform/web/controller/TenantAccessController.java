@@ -38,7 +38,7 @@ public class TenantAccessController {
         this.memberships = memberships;
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'tenant.access.manage')")
+    @PreAuthorize("hasRole('tenant.access.manage')")
     @GetMapping("/roles")
     public ResponseEntity<List<TenantAccessService.RoleView>> roles(
             @AuthenticationPrincipal TenantContext context,
@@ -47,7 +47,7 @@ public class TenantAccessController {
                 .body(access.roles(context, correlation(correlationId)));
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'tenant.access.manage')")
+    @PreAuthorize("hasRole('tenant.access.manage')")
     @PostMapping("/roles")
     public ResponseEntity<CreatedRole> createRole(@AuthenticationPrincipal TenantContext context,
             @RequestBody RoleRequest request,
@@ -59,7 +59,7 @@ public class TenantAccessController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new CreatedRole(id));
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'tenant.access.manage')")
+    @PreAuthorize("hasRole('tenant.access.manage')")
     @PutMapping("/roles/{roleId}/permissions")
     public ResponseEntity<Void> replaceRolePermissions(@AuthenticationPrincipal TenantContext context,
             @PathVariable UUID roleId, @RequestBody RoleRequest request,
@@ -71,7 +71,7 @@ public class TenantAccessController {
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'tenant.access.manage')")
+    @PreAuthorize("hasRole('tenant.access.manage')")
     @DeleteMapping("/roles/{roleId}")
     public ResponseEntity<Void> deleteRole(@AuthenticationPrincipal TenantContext context,
             @PathVariable UUID roleId,
@@ -80,7 +80,7 @@ public class TenantAccessController {
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'tenant.access.manage')")
+    @PreAuthorize("hasRole('tenant.access.manage')")
     @PostMapping("/invitations")
     public ResponseEntity<TenantInvitationService.IssuedInvitation> invite(
             @AuthenticationPrincipal TenantContext context, @RequestBody InvitationRequest request,
@@ -92,7 +92,7 @@ public class TenantAccessController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(invitation);
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'tenant.access.manage')")
+    @PreAuthorize("hasRole('tenant.access.manage')")
     @DeleteMapping("/invitations/{invitationId}")
     public ResponseEntity<Void> revokeInvitation(@AuthenticationPrincipal TenantContext context,
             @PathVariable UUID invitationId,
@@ -101,7 +101,7 @@ public class TenantAccessController {
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'tenant.access.manage')")
+    @PreAuthorize("hasRole('tenant.access.manage')")
     @PutMapping("/members/{userId}/active")
     public ResponseEntity<Void> setMemberActive(@AuthenticationPrincipal TenantContext context,
             @PathVariable UUID userId, @RequestBody MembershipState state,
@@ -113,7 +113,7 @@ public class TenantAccessController {
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'tenant.access.manage')")
+    @PreAuthorize("hasRole('tenant.access.manage')")
     @PutMapping("/roles/{roleId}/members/{userId}")
     public ResponseEntity<Void> assignRole(@AuthenticationPrincipal TenantContext context,
             @PathVariable UUID roleId, @PathVariable UUID userId, @RequestBody AssignmentRequest request,

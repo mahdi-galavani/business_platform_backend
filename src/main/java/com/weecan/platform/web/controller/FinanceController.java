@@ -25,27 +25,27 @@ public class FinanceController {
     private final FinanceService finance;
     public FinanceController(FinanceService finance) { this.finance = finance; }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'finance.read')")
+    @PreAuthorize("hasRole('finance.read')")
     @GetMapping("/{resource}")
     public ResponseEntity<List<Map<String, Object>>> list(@AuthenticationPrincipal TenantContext context,
             @PathVariable String resource) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(finance.list(context, resource, null));
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'finance.read')")
+    @PreAuthorize("hasRole('finance.read')")
     @GetMapping("/{resource}/{parent}")
     public ResponseEntity<List<Map<String, Object>>> children(@AuthenticationPrincipal TenantContext context,
             @PathVariable String resource, @PathVariable UUID parent) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(finance.list(context, resource, parent));
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'finance.manage')")
+    @PreAuthorize("hasRole('finance.manage')")
     @PostMapping("/obligations")
     public Map<String, UUID> draft(@AuthenticationPrincipal TenantContext context, @RequestBody FinanceService.DraftInput input) {
         return Map.of("id", finance.draft(context, input));
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'finance.manage')")
+    @PreAuthorize("hasRole('finance.manage')")
     @PostMapping("/obligations/{id}/post")
     public ResponseEntity<Void> post(@AuthenticationPrincipal TenantContext context, @PathVariable UUID id,
             @RequestBody Reason input) {
@@ -53,7 +53,7 @@ public class FinanceController {
         return ResponseEntity.noContent().build();
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'finance.manage')")
+    @PreAuthorize("hasRole('finance.manage')")
     @PostMapping("/obligations/{id}/void")
     public ResponseEntity<Void> voidDraft(@AuthenticationPrincipal TenantContext context, @PathVariable UUID id,
             @RequestBody Reason input) {
@@ -61,7 +61,7 @@ public class FinanceController {
         return ResponseEntity.noContent().build();
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'finance.manage')")
+    @PreAuthorize("hasRole('finance.manage')")
     @org.springframework.web.bind.annotation.PutMapping("/obligations/{id}/installments")
     public ResponseEntity<Void> installments(@AuthenticationPrincipal TenantContext context, @PathVariable UUID id,
             @RequestBody List<FinanceService.InstallmentInput> input) {
@@ -69,19 +69,19 @@ public class FinanceController {
         return ResponseEntity.noContent().build();
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'finance.manage')")
+    @PreAuthorize("hasRole('finance.manage')")
     @PostMapping("/payments")
     public Map<String, UUID> payment(@AuthenticationPrincipal TenantContext context, @RequestBody FinanceService.PaymentInput input) {
         return Map.of("id", finance.payment(context, input));
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'finance.manage')")
+    @PreAuthorize("hasRole('finance.manage')")
     @PostMapping("/allocations")
     public Map<String, UUID> allocate(@AuthenticationPrincipal TenantContext context, @RequestBody FinanceService.AllocationInput input) {
         return Map.of("id", finance.allocate(context, input));
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'finance.manage')")
+    @PreAuthorize("hasRole('finance.manage')")
     @PostMapping("/allocations/{id}/reverse")
     public ResponseEntity<Void> reverseAllocation(@AuthenticationPrincipal TenantContext context, @PathVariable UUID id,
             @RequestBody Reason input) {
@@ -89,7 +89,7 @@ public class FinanceController {
         return ResponseEntity.noContent().build();
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'finance.manage')")
+    @PreAuthorize("hasRole('finance.manage')")
     @PostMapping("/payments/{id}/reverse")
     public ResponseEntity<Void> reversePayment(@AuthenticationPrincipal TenantContext context, @PathVariable UUID id,
             @RequestBody Reason input) {

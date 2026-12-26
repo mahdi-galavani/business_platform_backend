@@ -2,6 +2,9 @@ package com.weecan.platform.service.access;
 
 import com.weecan.platform.dao.access.RolePermissionRepository;
 import java.util.Objects;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -60,5 +63,33 @@ public class AuthorizationService {
             return count != null && count > 0;
         }
         return rolePermissions.hasTenantPermission(tenantId.toString(), userId.toString(), moduleKey, permissionKey);
+    }
+
+    public Set<String> tenantRoleAuthorities(UUID tenantId, UUID userId) {
+        Objects.requireNonNull(tenantId, "tenantId");
+        Objects.requireNonNull(userId, "userId");
+        if (rolePermissions != null) {
+            return rolePermissions.findTenantPermissions(tenantId.toString(), userId.toString()).stream()
+                    .map(permission -> "ROLE_" + permission).collect(Collectors.toUnmodifiableSet());
+        }
+        if (fixtureJdbc != null) {
+            List<String> permissions = fixtureJdbc.queryForList("""
+                    SELECT DISTINCT permission.permission_key
+                    FROM tenant_membership membership
+                    JOIN tenant ON tenant.id = membership.tenant_id AND tenant.status = 'ACTIVE'
+                    JOIN app_user actor ON actor.id = membership.user_id AND actor.enabled = TRUE
+                    JOIN tenant_module module ON module.tenant_id = membership.tenant_id AND module.enabled = TRUE
+                    JOIN platform_module registry ON registry.module_key = module.module_key AND registry.status = 'ACTIVE'
+                    JOIN membership_role assignment ON assignment.tenant_id = membership.tenant_id
+                        AND assignment.user_id = membership.user_id
+                    JOIN role_permission permission ON permission.tenant_id = assignment.tenant_id
+                        AND permission.role_id = assignment.role_id AND permission.scope = 'ALL'
+                    JOIN platform_permission catalog ON catalog.permission_key = permission.permission_key
+                        AND catalog.module_key = module.module_key AND catalog.status = 'ACTIVE'
+                    WHERE membership.tenant_id = ? AND membership.user_id = ? AND membership.active = TRUE
+                    """, String.class, tenantId.toString(), userId.toString());
+            return permissions.stream().map(permission -> "ROLE_" + permission).collect(Collectors.toUnmodifiableSet());
+        }
+        return Set.of();
     }
 }

@@ -23,13 +23,13 @@ public class UserProfileController {
     public UserProfileController(UserProfileService profiles) { this.profiles = profiles; }
 
     @GetMapping
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'identity.profile.read')")
+    @PreAuthorize("hasRole('identity.profile.read')")
     public ResponseEntity<UserProfileDto> read(@AuthenticationPrincipal TenantContext context) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(profiles.read(context.actorId()));
     }
 
     @PutMapping
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'identity.profile.update')")
+    @PreAuthorize("hasRole('identity.profile.update')")
     public ResponseEntity<UserProfileDto> update(@AuthenticationPrincipal TenantContext context,
             @RequestBody UserProfileDto profile) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(profiles.update(context.actorId(), profile));

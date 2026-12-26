@@ -29,7 +29,7 @@ public class OperationsReportController {
         this.reports = reports;
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'reporting.read')")
+    @PreAuthorize("hasRole('reporting.read')")
     @GetMapping("/operations")
     public ResponseEntity<Map<String, Object>> operations(@AuthenticationPrincipal TenantContext context,
                                                           @RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to) {

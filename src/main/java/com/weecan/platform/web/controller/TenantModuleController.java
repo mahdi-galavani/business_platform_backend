@@ -35,7 +35,7 @@ public class TenantModuleController {
                 .body(modules.list(context, correlation(correlationId)));
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'tenant.module.manage')")
+    @PreAuthorize("hasRole('tenant.module.manage')")
     @PutMapping("/{moduleKey}")
     public ResponseEntity<Void> setEnabled(@AuthenticationPrincipal TenantContext context,
             @PathVariable String moduleKey, @RequestBody ModuleState state,

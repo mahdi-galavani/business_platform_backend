@@ -2,6 +2,7 @@ package com.weecan.platform.config;
 
 import com.weecan.platform.service.identity.AuthSessionService;
 import com.weecan.platform.service.identity.BearerTenantContextFilter;
+import com.weecan.platform.service.access.AuthorizationService;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.http.HttpMethod;
@@ -12,13 +13,19 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.web.SecurityFilterChain;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import jakarta.servlet.http.HttpServletResponse;
 
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
 public class SecurityConfiguration {
+    private static final Logger log = LoggerFactory.getLogger(SecurityConfiguration.class);
+
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectProvider<AuthSessionService> sessions) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectProvider<AuthSessionService> sessions,
+            AuthorizationService authorization) throws Exception {
         AuthSessionService sessionService = sessions.getIfAvailable();
         if (sessionService == null) {
             return http.authorizeHttpRequests(authorize -> authorize
@@ -28,7 +35,17 @@ public class SecurityConfiguration {
         }
         return http.csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .addFilterBefore(new BearerTenantContextFilter(sessionService), UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(new BearerTenantContextFilter(sessionService, authorization),
+                        UsernamePasswordAuthenticationFilter.class)
+                .exceptionHandling(exceptions -> exceptions.authenticationEntryPoint((request, response, failure) -> {
+                    log.warn("Unauthenticated request rejected: method={}, path={}, reason={}",
+                            request.getMethod(), request.getRequestURI(), failure.getClass().getSimpleName());
+                    response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
+                }).accessDeniedHandler((request, response, failure) -> {
+                    log.warn("Access denied: method={}, path={}, reason={}",
+                            request.getMethod(), request.getRequestURI(), failure.getClass().getSimpleName());
+                    response.sendError(HttpServletResponse.SC_FORBIDDEN);
+                }))
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(HttpMethod.GET, "/health/live", "/health/ready").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/public/**", "/robots.txt").permitAll()

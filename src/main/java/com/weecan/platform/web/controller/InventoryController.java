@@ -27,54 +27,54 @@ public class InventoryController {
     private final InventoryService inventory;
     public InventoryController(InventoryService inventory) { this.inventory = inventory; }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'inventory.read')")
+    @PreAuthorize("hasRole('inventory.read')")
     @GetMapping("/{resource}")
     public ResponseEntity<List<Map<String, Object>>> list(@AuthenticationPrincipal TenantContext context,
             @PathVariable String resource) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(inventory.list(context, resource));
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'inventory.manage')")
+    @PreAuthorize("hasRole('inventory.manage')")
     @PostMapping("/categories")
     public Map<String, UUID> category(@AuthenticationPrincipal TenantContext context, @RequestBody Name input) {
         return Map.of("id", inventory.category(context, input.name()));
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'inventory.manage')")
+    @PreAuthorize("hasRole('inventory.manage')")
     @PostMapping("/products")
     public Map<String, UUID> product(@AuthenticationPrincipal TenantContext context,
             @RequestBody InventoryService.ProductInput input) {
         return Map.of("id", inventory.product(context, null, input));
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'inventory.manage')")
+    @PreAuthorize("hasRole('inventory.manage')")
     @PutMapping("/products/{id}")
     public Map<String, UUID> updateProduct(@AuthenticationPrincipal TenantContext context, @PathVariable UUID id,
             @RequestBody InventoryService.ProductInput input) {
         return Map.of("id", inventory.product(context, id, input));
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'inventory.manage')")
+    @PreAuthorize("hasRole('inventory.manage')")
     @PostMapping("/warehouses")
     public Map<String, UUID> warehouse(@AuthenticationPrincipal TenantContext context, @RequestBody Name input) {
         return Map.of("id", inventory.warehouse(context, input.name()));
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'inventory.manage')")
+    @PreAuthorize("hasRole('inventory.manage')")
     @PostMapping("/warehouses/{id}/locations")
     public Map<String, UUID> location(@AuthenticationPrincipal TenantContext context, @PathVariable UUID id,
             @RequestBody Name input) {
         return Map.of("id", inventory.location(context, id, input.name()));
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'inventory.manage')")
+    @PreAuthorize("hasRole('inventory.manage')")
     @PutMapping("/minimum")
     public ResponseEntity<Void> minimum(@AuthenticationPrincipal TenantContext context, @RequestBody Minimum input) {
         inventory.minimum(context, input.key(), input.quantity());
         return ResponseEntity.noContent().build();
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'inventory.manage')")
+    @PreAuthorize("hasRole('inventory.manage')")
     @PostMapping("/movements")
     public ResponseEntity<Void> move(@AuthenticationPrincipal TenantContext context,
             @RequestBody InventoryService.MoveInput input) {
@@ -82,7 +82,7 @@ public class InventoryController {
         return ResponseEntity.noContent().build();
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'inventory.manage')")
+    @PreAuthorize("hasRole('inventory.manage')")
     @PostMapping("/transfers")
     public ResponseEntity<Void> transfer(@AuthenticationPrincipal TenantContext context,
             @RequestBody InventoryService.TransferInput input) {

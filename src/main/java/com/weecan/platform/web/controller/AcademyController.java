@@ -31,80 +31,80 @@ public class AcademyController {
     private final AcademyService academy;
     public AcademyController(AcademyService academy) { this.academy = academy; }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'academy.read')")
+    @PreAuthorize("hasRole('academy.read')")
     @GetMapping("/calendar/jalali")
     public JalaliCalendar.JalaliDate jalali(@RequestParam LocalDate date) {
         return JalaliCalendar.toJalali(date);
     }
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'academy.read')")
+    @PreAuthorize("hasRole('academy.read')")
     @GetMapping("/calendar/gregorian")
     public LocalDate gregorian(@RequestParam int year, @RequestParam int month, @RequestParam int day) {
         return JalaliCalendar.toGregorian(year, month, day);
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'academy.read')")
+    @PreAuthorize("hasRole('academy.read')")
     @GetMapping("/{resource}")
     public ResponseEntity<List<Map<String, Object>>> list(@AuthenticationPrincipal TenantContext context,
             @PathVariable String resource) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(academy.list(context, resource, null));
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'academy.read')")
+    @PreAuthorize("hasRole('academy.read')")
     @GetMapping("/{resource}/{parent}")
     public ResponseEntity<List<Map<String, Object>>> children(@AuthenticationPrincipal TenantContext context,
             @PathVariable String resource, @PathVariable UUID parent) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(academy.list(context, resource, parent));
     }
 
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'academy.manage')")
+    @PreAuthorize("hasRole('academy.manage')")
     @PostMapping("/people")
     public ResponseEntity<Map<String, UUID>> createPerson(@AuthenticationPrincipal TenantContext context,
             @RequestBody AcademyService.PersonInput input, @RequestHeader(name="X-Correlation-ID", required=false) String correlation) {
         return result(academy.savePerson(context, null, input, correlation(correlation)));
     }
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'academy.manage')")
+    @PreAuthorize("hasRole('academy.manage')")
     @PutMapping("/people/{id}")
     public ResponseEntity<Map<String, UUID>> updatePerson(@AuthenticationPrincipal TenantContext context, @PathVariable UUID id,
             @RequestBody AcademyService.PersonInput input, @RequestHeader(name="X-Correlation-ID", required=false) String correlation) {
         return result(academy.savePerson(context, id, input, correlation(correlation)));
     }
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'academy.manage')")
+    @PreAuthorize("hasRole('academy.manage')")
     @PostMapping("/terms")
     public ResponseEntity<Map<String, UUID>> createTerm(@AuthenticationPrincipal TenantContext context,
             @RequestBody AcademyService.TermInput input, @RequestHeader(name="X-Correlation-ID", required=false) String correlation) {
         return result(academy.saveTerm(context, null, input, correlation(correlation)));
     }
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'academy.manage')")
+    @PreAuthorize("hasRole('academy.manage')")
     @PutMapping("/terms/{id}")
     public ResponseEntity<Map<String, UUID>> updateTerm(@AuthenticationPrincipal TenantContext context, @PathVariable UUID id,
             @RequestBody AcademyService.TermInput input, @RequestHeader(name="X-Correlation-ID", required=false) String correlation) {
         return result(academy.saveTerm(context, id, input, correlation(correlation)));
     }
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'academy.manage')")
+    @PreAuthorize("hasRole('academy.manage')")
     @PostMapping("/courses")
     public ResponseEntity<Map<String, UUID>> createCourse(@AuthenticationPrincipal TenantContext context,
             @RequestBody AcademyService.CourseInput input, @RequestHeader(name="X-Correlation-ID", required=false) String correlation) {
         return result(academy.saveCourse(context, null, input, correlation(correlation)));
     }
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'academy.manage')")
+    @PreAuthorize("hasRole('academy.manage')")
     @PutMapping("/courses/{id}")
     public ResponseEntity<Map<String, UUID>> updateCourse(@AuthenticationPrincipal TenantContext context, @PathVariable UUID id,
             @RequestBody AcademyService.CourseInput input, @RequestHeader(name="X-Correlation-ID", required=false) String correlation) {
         return result(academy.saveCourse(context, id, input, correlation(correlation)));
     }
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'academy.manage')")
+    @PreAuthorize("hasRole('academy.manage')")
     @PostMapping("/classes")
     public ResponseEntity<Map<String, UUID>> createClass(@AuthenticationPrincipal TenantContext context,
             @RequestBody AcademyService.ClassInput input, @RequestHeader(name="X-Correlation-ID", required=false) String correlation) {
         return result(academy.createClass(context, input, correlation(correlation)));
     }
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'academy.manage')")
+    @PreAuthorize("hasRole('academy.manage')")
     @PostMapping("/classes/{classId}/sessions")
     public ResponseEntity<Map<String, UUID>> schedule(@AuthenticationPrincipal TenantContext context, @PathVariable UUID classId,
             @RequestBody AcademyService.SessionInput input, @RequestHeader(name="X-Correlation-ID", required=false) String correlation) {
         return result(academy.schedule(context, classId, input, correlation(correlation)));
     }
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'academy.manage')")
+    @PreAuthorize("hasRole('academy.manage')")
     @PostMapping("/classes/{classId}/sessions/{sessionId}/reschedule")
     public ResponseEntity<Void> reschedule(@AuthenticationPrincipal TenantContext context, @PathVariable UUID classId,
             @PathVariable UUID sessionId, @RequestBody SessionChange input,
@@ -112,7 +112,7 @@ public class AcademyController {
         academy.changeSession(context, classId, sessionId, input.session(), input.reason(), false, correlation(correlation));
         return done();
     }
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'academy.manage')")
+    @PreAuthorize("hasRole('academy.manage')")
     @PostMapping("/classes/{classId}/sessions/{sessionId}/cancel")
     public ResponseEntity<Void> cancelSession(@AuthenticationPrincipal TenantContext context, @PathVariable UUID classId,
             @PathVariable UUID sessionId, @RequestBody Reason input,
@@ -120,26 +120,26 @@ public class AcademyController {
         academy.changeSession(context, classId, sessionId, null, input.reason(), true, correlation(correlation));
         return done();
     }
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'academy.manage')")
+    @PreAuthorize("hasRole('academy.manage')")
     @PostMapping("/classes/{classId}/enrollments")
     public ResponseEntity<Map<String, UUID>> enroll(@AuthenticationPrincipal TenantContext context, @PathVariable UUID classId,
             @RequestBody EnrollmentInput input, @RequestHeader(name="X-Correlation-ID", required=false) String correlation) {
         return result(academy.enroll(context, classId, input.studentId(), input.discount(), correlation(correlation)));
     }
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'academy.manage')")
+    @PreAuthorize("hasRole('academy.manage')")
     @PostMapping("/classes/{classId}/waitlist")
     public ResponseEntity<Map<String, UUID>> waitlist(@AuthenticationPrincipal TenantContext context, @PathVariable UUID classId,
             @RequestBody StudentInput input, @RequestHeader(name="X-Correlation-ID", required=false) String correlation) {
         return result(academy.joinWaitlist(context, classId, input.studentId(), correlation(correlation)));
     }
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'academy.manage')")
+    @PreAuthorize("hasRole('academy.manage')")
     @PostMapping("/classes/{classId}/waitlist/{entryId}/promote")
     public ResponseEntity<Map<String, UUID>> promote(@AuthenticationPrincipal TenantContext context, @PathVariable UUID classId,
             @PathVariable UUID entryId, @RequestBody Discount input,
             @RequestHeader(name="X-Correlation-ID", required=false) String correlation) {
         return result(academy.promote(context, classId, entryId, input.discount(), correlation(correlation)));
     }
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'academy.manage')")
+    @PreAuthorize("hasRole('academy.manage')")
     @PostMapping("/classes/{classId}/waitlist/{entryId}/cancel")
     public ResponseEntity<Void> cancelWaitlist(@AuthenticationPrincipal TenantContext context, @PathVariable UUID classId,
             @PathVariable UUID entryId, @RequestBody Reason input,
@@ -147,7 +147,7 @@ public class AcademyController {
         academy.cancelWaitlist(context, classId, entryId, input.reason(), correlation(correlation));
         return done();
     }
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'academy.manage')")
+    @PreAuthorize("hasRole('academy.manage')")
     @PostMapping("/classes/{classId}/enrollments/{enrollmentId}/cancel")
     public ResponseEntity<Void> cancelEnrollment(@AuthenticationPrincipal TenantContext context, @PathVariable UUID classId,
             @PathVariable UUID enrollmentId, @RequestBody Reason input,
@@ -155,7 +155,7 @@ public class AcademyController {
         academy.finishEnrollment(context, classId, enrollmentId, false, input.reason(), correlation(correlation));
         return done();
     }
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'academy.manage')")
+    @PreAuthorize("hasRole('academy.manage')")
     @PostMapping("/classes/{classId}/enrollments/{enrollmentId}/kit/reserve")
     public ResponseEntity<Void> reserveKit(@AuthenticationPrincipal TenantContext context, @PathVariable UUID classId,
             @PathVariable UUID enrollmentId, @RequestBody KitLocation input,
@@ -163,42 +163,42 @@ public class AcademyController {
         academy.kit(context, classId, enrollmentId, input.warehouseId(), input.locationId(), false, correlation(correlation));
         return done();
     }
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'academy.manage')")
+    @PreAuthorize("hasRole('academy.manage')")
     @PostMapping("/classes/{classId}/enrollments/{enrollmentId}/kit/consume")
     public ResponseEntity<Void> consumeKit(@AuthenticationPrincipal TenantContext context, @PathVariable UUID classId,
             @PathVariable UUID enrollmentId, @RequestHeader(name="X-Correlation-ID", required=false) String correlation) {
         academy.kit(context, classId, enrollmentId, null, null, true, correlation(correlation));
         return done();
     }
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'academy.manage')")
+    @PreAuthorize("hasRole('academy.manage')")
     @PostMapping("/classes/{classId}/enrollments/{enrollmentId}/complete")
     public ResponseEntity<Void> completeEnrollment(@AuthenticationPrincipal TenantContext context, @PathVariable UUID classId,
             @PathVariable UUID enrollmentId, @RequestHeader(name="X-Correlation-ID", required=false) String correlation) {
         academy.finishEnrollment(context, classId, enrollmentId, true, null, correlation(correlation));
         return done();
     }
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'academy.manage')")
+    @PreAuthorize("hasRole('academy.manage')")
     @PostMapping("/classes/{classId}/enrollments/{enrollmentId}/transfer")
     public ResponseEntity<Map<String, UUID>> transfer(@AuthenticationPrincipal TenantContext context, @PathVariable UUID classId,
             @PathVariable UUID enrollmentId, @RequestBody Transfer input,
             @RequestHeader(name="X-Correlation-ID", required=false) String correlation) {
         return result(academy.transfer(context, classId, enrollmentId, input.targetClassId(), input.discount(), input.reason(), correlation(correlation)));
     }
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'academy.manage')")
+    @PreAuthorize("hasRole('academy.manage')")
     @PostMapping("/classes/{classId}/cancel")
     public ResponseEntity<Void> cancelClass(@AuthenticationPrincipal TenantContext context, @PathVariable UUID classId,
             @RequestBody Reason input, @RequestHeader(name="X-Correlation-ID", required=false) String correlation) {
         academy.cancelClass(context, classId, input.reason(), correlation(correlation));
         return done();
     }
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'academy.manage')")
+    @PreAuthorize("hasRole('academy.manage')")
     @PostMapping("/classes/{classId}/complete")
     public ResponseEntity<Void> completeClass(@AuthenticationPrincipal TenantContext context, @PathVariable UUID classId,
             @RequestHeader(name="X-Correlation-ID", required=false) String correlation) {
         academy.completeClass(context, classId, correlation(correlation));
         return done();
     }
-    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'academy.manage')")
+    @PreAuthorize("hasRole('academy.manage')")
     @PutMapping("/classes/{classId}/sessions/{sessionId}/attendance/{enrollmentId}")
     public ResponseEntity<Void> attendance(@AuthenticationPrincipal TenantContext context, @PathVariable UUID classId,
             @PathVariable UUID sessionId, @PathVariable UUID enrollmentId, @RequestBody Attendance input,
