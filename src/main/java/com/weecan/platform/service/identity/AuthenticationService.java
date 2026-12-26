@@ -11,6 +11,7 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -161,15 +162,15 @@ public final class AuthenticationService {
     }
 
     TenantContext resolveSession(String token) {
-        var rows = queries.rows("""
+        List<TenantContext> contexts = queries.rows("""
                 SELECT tenant_id, user_id, mfa_verified FROM auth_session
                 WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > CURRENT_TIMESTAMP(6)
                 """, sessionHash(token)).stream().map(row -> new TenantContext(UUID.fromString((String) row[0]),
                 UUID.fromString((String) row[1]), Boolean.TRUE.equals(row[2]))).toList();
-        if (rows.size() != 1 || !isActive(rows.getFirst())) {
+        if (contexts.size() != 1 || !isActive(contexts.getFirst())) {
             return null;
         }
-        return rows.getFirst();
+        return contexts.getFirst();
     }
 
     void revokeSession(String token) {

@@ -43,4 +43,24 @@ public class AppUserEntity {
     private boolean enabled;
 
     protected AppUserEntity() { }
+
+    public String getId() { return id; }
+    public String getUsername() { return username; }
+    public String getFirstName() { return firstName; }
+    public String getLastName() { return lastName; }
+    public String getAddress() { return address; }
+    public String getPhoneNumber() { return phoneNumber; }
+    public LocalDate getBirthDate() { return birthDate; }
+    public String getNationalId() { return nationalId; }
+    public boolean isEnabled() { return enabled; }
+
+    public void updateProfile(String firstName, String lastName, String address, String phoneNumber,
+            LocalDate birthDate, String nationalId) {
+        this.firstName = firstName;
+        this.lastName = lastName;
+        this.address = address;
+        this.phoneNumber = phoneNumber;
+        this.birthDate = birthDate;
+        this.nationalId = nationalId;
+    }
 }

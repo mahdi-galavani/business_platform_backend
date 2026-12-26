@@ -1,28 +1,27 @@
-> این راهنما شامل تاریخچه مراحل اولیه است. وضعیت جاری بک‌اند و فرانت در [راهنمای جامع تحویل](../docs/PROJECT_HANDOFF.md) آمده است.
+# Backend
 
+Backend Java/Spring Boot برای API پلتفرم است. Java 25، Maven و MySQL 8.4 لازم‌اند. تنظیمات اتصال دیتابیس از `spring.datasource.*` خوانده می‌شود و Flyway مهاجرت‌های `src/main/resources/db/migration` را اجرا می‌کند. مهاجرت‌های موفق را تغییر ندهید؛ تغییر schema با نسخه جدید انجام شود.
 
-# Backend: پیاده‌سازی پایه Phase 1
+## ساختار کد
 
-API فاز سه Academy و نمونه درخواست‌ها در [ACADEMY.md](../docs/ACADEMY.md) توضیح داده شده‌اند. Flyway نسخه V14 را هنگام startup اجرا می‌کند.
+- `config/`: پیکربندی Spring، امنیت و persistence
+- `dao/`: Spring Data JPA repositories و queryهای persistence
+- `dto/`: قراردادهای انتقال داده API
+- `model/`: entityها و مدل‌های دامنه
+- `service/<domain>/`: منطق کاربردی هر حوزه
+- `web/controller/`: endpointهای REST و کنترل دسترسی سطح controller
+- `integration/`: درگاه‌ها و اتصال‌های بیرونی
 
-Health endpoints عمومی و بدون جزئیات حساس‌اند: `GET /health/live` برای liveness و `GET /health/ready` برای آماده‌بودن runtime DB و در صورت فعال بودن identity DB.
+## احراز هویت و مجوز
 
-به‌صورت پیش‌فرض برنامه با پروفایل محلی بالا می‌آید. اگر username برابر `admin` وجود نداشته باشد، startup سازمان محلی و مدیر آزمایشی را می‌سازد؛ شناسه سازمان `00000000-0000-0000-0000-000000000001` و اطلاعات ورود `admin` / `admin` است. در پروفایل‌های `local` و `dev`، مدیر پیش‌فرض همه مجوزها و ماژول‌های فعال را می‌گیرد و برای عملیات حساس به MFA استثنای محلی دارد. این تنظیم فقط برای توسعه است. برای استقرار، `SPRING_PROFILES_ACTIVE=production` بگذارید؛ پروفایل production bootstrap و استثنای MFA را خاموش می‌کند و احراز هویت تنها با `IDENTITY_ENABLED=true` فعال می‌شود. احراز هویت HTTP نشست Bearer موقت ۳۰ دقیقه‌ای می‌سازد و دیتابیس فقط SHA-256 توکن را نگه می‌دارد. مسیرهای محافظت‌شده در هر درخواست فعال‌بودن کاربر، tenant و عضویت را دوباره بررسی می‌کنند. `POST /api/v1/auth/logout` توکن جاری را باطل می‌کند. کلاینت توکن را در حافظه نگه می‌دارد و با `Authorization: Bearer` می‌فرستد. در پروفایل محلی، identity DB از `IDENTITY_DATABASE_*` استفاده می‌کند و اگر تنظیم نشده باشد از `DATABASE_*` می‌خواند. قرارداد و محدودیت‌های ممیزی در `../docs/AUDIT_LOG.md` است.
+احراز هویت Bearer و زمینه tenant توسط Spring Security انجام می‌شود. Method Security فعال است و endpointهای tenant با `@PreAuthorize` به مجوزهای رجیستری متصل‌اند. `AuthorizationService` تخصیص نقش/مجوز و فعال‌بودن tenant و ماژول را بررسی می‌کند.
 
-اسکریپت `src/main/resources/db/migration/V8__module_registry.sql` رجیستری module و dependency را در `platform_module` و `module_dependency` آماده می‌کند؛ داده‌های رجیستری توسط Flyway درج می‌شوند. API مدیریتی `/api/v1/tenant/modules` برای لیست و روشن/خاموش‌کردن ماژول با `tenant.module.read:ALL` و `tenant.module.manage:ALL` محافظت می‌شود؛ ماژول‌های `tenant`, `identity`, `audit`, `settings` خاموش‌شدنی نیستند و وابستگی‌های سخت و حذف ماژول وابسته کنترل می‌شوند. حساب runtime مجوز query registry و تغییر محدود `tenant_module.enabled` را از `database/runtime-grants.sql` می‌گیرد.
+مدیر محلی در پروفایل `local` یا `dev` از همه مجوزها و ماژول‌های فعال استفاده می‌کند. هنگام provisioning tenant نیز نقش مدیر همه موارد فعال رجیستری را دریافت می‌کند. این bootstrap محلی فقط برای توسعه است.
 
-اسکریپت‌های `V9` تا `V11` در `src/main/resources/db/migration` ساختار RBAC و دعوت را آماده می‌کنند. `/api/v1/tenant/access/roles` نقش‌ها را فهرست/ایجاد/ویرایش/حذف می‌کند و `/roles/{roleId}/members/{userId}` نقش را به عضو موجود تخصیص می‌دهد یا لغو می‌کند. نقش مدیر اولیه قابل‌ویرایش/حذف نیست و مدیر نمی‌تواند خودش را به role دیگر ارتقا دهد. دعوت ۲۴ ساعته با `POST /api/v1/tenant/access/invitations` ساخته و با `POST /api/v1/auth/invitations/accept` مصرف می‌شود؛ user جدید یا user سراسری احراز‌شده به عضویت و نقش اضافه می‌شود. لغو دعوت و فعال/غیرفعال‌کردن عضویت نیز پشتیبانی می‌شود؛ تغییر عضویت نشست‌های کاربر را باطل می‌کند و آخرین tenant admin را نمی‌توان غیرفعال کرد. کنترل با `tenant.access.manage:ALL` انجام می‌شود؛ تغییرها audit می‌شوند. Invitation token باید خارج از سامانه به‌صورت امن تحویل شود؛ ارسال پیام خودکار وجود ندارد. حساب runtime به `platform_permission`, `tenant_role`, `role_permission`, `membership_role`, `app_user` و `tenant_invitation` دسترسی محدود می‌گیرد.
+پروفایل کاربر شامل نام، نام خانوادگی، نشانی، شماره تماس، تاریخ تولد و کد ملی است. مسیر `/api/v1/tenant/users/me` برای خواندن و ویرایش پروفایل کاربر جاری به مجوزهای `identity.profile.read` و `identity.profile.update` نیاز دارد.
 
-V12 زیرساخت MFA مبتنی بر TOTP را اضافه می‌کند. برای استفاده، `IDENTITY_MFA_ENCRYPTION_KEY` را با کلید تصادفی Base64 معادل ۳۲ بایت تنظیم کنید. کاربر از `/api/v1/auth/mfa/enroll` ثبت‌نام را آغاز و با `/confirm` فعال می‌کند؛ پس از آن login باید `mfaCode` داشته باشد و عملیات حساس تنها در نشست MFA تأییدشده مجازند. تأیید MFA نشست‌های قبلی کاربر را باطل می‌کند. بازیابی یا غیرفعال‌سازی MFA فعلاً مسیر API ندارد. grant جدول identity_mfa در `database/identity-grants.sql` آمده است.
+## اجرا و آزمون
 
-فاز دو CMS در ../docs/CMS_AND_PUBLIC_WEBSITE.md شرح داده شده است. Flyway نسخه V13 را هنگام startup اجرا می‌کند. API مدیریت زیر /api/v1/tenant/cms/pages و API عمومی زیر /api/v1/public/{tenantSlug}/pages است. PLATFORM_PUBLIC_BASE_URL را برای sitemap تنظیم کنید.
+از پوشه `backend` فرمان `mvn spring-boot:run` را اجرا کنید. آزمون‌های وابسته به MySQL به متغیرهای `MYSQL_TEST_URL`, `MYSQL_TEST_USERNAME`, و `MYSQL_TEST_PASSWORD` نیاز دارند. نتیجه آزمون‌های اجراشده و آزمون‌های نیازمند MySQL در [راهنمای تحویل](../docs/PROJECT_HANDOFF.md) جدا ثبت می‌شود.
 
-Provisioning tenant و مدیر اولیه endpoint عمومی ندارد. در PowerShell از ریشه پروژه `backend/scripts/create-initial-admin.ps1` را اجرا کنید. اسکریپت نام سازمان و مدیر را می‌پرسد، گذرواژه را به‌صورت مخفی می‌گیرد و DB URL و حساب runtime و حساب اختصاصی provisioner را دریافت می‌کند. schema باید از قبل با Flyway آماده باشد؛ حساب runtime باید دسترسی لازم برای بررسی schema را داشته باشد و حساب provisioner فقط grantهای `database/provisioning-grants.sql` را بگیرد. runner پس از ایجاد موفق خارج می‌شود. بعد از آن بک‌اند عادی را با `IDENTITY_ENABLED=true` و حساب محدود identity مطابق `database/identity-grants.sql` اجرا کنید تا فرم ورود کار کند. حساب provisioner را پس از عملیات غیرفعال یا حذف کنید. هیچ self-service signup یا control-plane operator API تحویل نشده است.
-
-پیش‌نیازها JDK 25، Maven و MySQL 8.4 هستند. DATABASE_URL، DATABASE_USERNAME و DATABASE_PASSWORD را تنظیم کنید و از backend دستور mvn spring-boot:run را اجرا کنید. Flyway فایل‌های src/main/resources/db/migration را هنگام startup اجرا می‌کند و Hibernate با ddl-auto=validate تطابق Entityها را بررسی می‌کند. برای پذیرش دیتابیس موجود بدون تاریخچه، راهنمای ../docs/DATABASE_MIGRATIONS.md را بخوانید.
-
-تست‌های ادغامی به MYSQL_TEST_URL، MYSQL_TEST_USERNAME و MYSQL_TEST_PASSWORD نیاز دارند. دیتابیس آزمایش باید خالی یا دارای تاریخچه Flyway باشد. حساب‌های runtime و identity برای آزمون‌های مربوط جداگانه تنظیم می‌شوند. جزئیات در ../docs/DATABASE_MIGRATIONS.md آمده است.
-
-نسخه‌ها و وضعیت بررسی در `../docs/ARCHITECTURE_DECISIONS/001-technology.md`؛ کارهای باقی‌مانده در `../docs/HANDOFF_STATUS.md` است.
-
-احراز هویت HTTP در `../docs/AUTHENTICATION_AND_SESSIONS.md` و زمینه هویت در `../docs/IDENTITY_AND_TENANT_CONTEXT.md` توضیح داده شده‌اند. آزمون ادغام آن علاوه بر `MYSQL_TEST_*` و `MYSQL_RUNTIME_TEST_*` به `MYSQL_IDENTITY_TEST_USERNAME` و `MYSQL_IDENTITY_TEST_PASSWORD` و حساب تازه با مجوزهای `database/identity-grants.sql` نیاز دارد؛ بدون آن skipped است. وضعیت کامل فاز و محدودیت‌ها در `../docs/HANDOFF_STATUS.md` است.
+جزئیات قراردادها در مستندهای حوزه داخل `../docs/` آمده است. پوشه‌های `database/` و `scripts/` در این backend وجود ندارند؛ schema فقط از migrationهای Flyway مدیریت می‌شود.

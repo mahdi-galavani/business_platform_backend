@@ -1,5 +1,6 @@
 package com.weecan.platform.web.controller;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.weecan.platform.service.tenant.TenantBrandingService;
 
 

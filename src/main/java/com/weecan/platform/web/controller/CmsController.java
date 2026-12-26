@@ -1,5 +1,6 @@
 package com.weecan.platform.web.controller;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.weecan.platform.service.cms.CmsService;
 
 
@@ -39,11 +40,13 @@ public class CmsController {
         this.publicBaseUrl = normalizeBase(publicBaseUrl);
     }
 
+    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'cms.page.read')")
     @GetMapping("/api/v1/tenant/cms/pages")
     public ResponseEntity<List<CmsService.ManagedPage>> list(@AuthenticationPrincipal TenantContext context) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(cms.list(context));
     }
 
+    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'cms.page.manage')")
     @PostMapping("/api/v1/tenant/cms/pages")
     public ResponseEntity<CmsService.ManagedPage> create(@AuthenticationPrincipal TenantContext context,
             @RequestBody CmsService.PageInput input,
@@ -52,6 +55,7 @@ public class CmsController {
                 .body(cms.create(context, input, correlation(correlationId)));
     }
 
+    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'cms.page.manage')")
     @PutMapping("/api/v1/tenant/cms/pages/{pageId}")
     public ResponseEntity<CmsService.ManagedPage> update(@AuthenticationPrincipal TenantContext context,
             @PathVariable UUID pageId, @RequestBody CmsService.PageInput input,
@@ -60,6 +64,7 @@ public class CmsController {
                 .body(cms.update(context, pageId, input, correlation(correlationId)));
     }
 
+    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'cms.page.manage')")
     @PostMapping("/api/v1/tenant/cms/pages/{pageId}/publish")
     public ResponseEntity<CmsService.ManagedPage> publish(@AuthenticationPrincipal TenantContext context,
             @PathVariable UUID pageId,
@@ -68,6 +73,7 @@ public class CmsController {
                 .body(cms.publish(context, pageId, true, correlation(correlationId)));
     }
 
+    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'cms.page.manage')")
     @PostMapping("/api/v1/tenant/cms/pages/{pageId}/unpublish")
     public ResponseEntity<CmsService.ManagedPage> unpublish(@AuthenticationPrincipal TenantContext context,
             @PathVariable UUID pageId,
@@ -76,6 +82,7 @@ public class CmsController {
                 .body(cms.publish(context, pageId, false, correlation(correlationId)));
     }
 
+    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'cms.page.manage')")
     @DeleteMapping("/api/v1/tenant/cms/pages/{pageId}")
     public ResponseEntity<Void> deleteDraft(@AuthenticationPrincipal TenantContext context,
             @PathVariable UUID pageId,

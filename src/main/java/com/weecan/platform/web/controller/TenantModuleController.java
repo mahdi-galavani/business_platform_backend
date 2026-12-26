@@ -1,5 +1,6 @@
 package com.weecan.platform.web.controller;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.weecan.platform.service.tenant.TenantModuleService;
 
 
@@ -34,6 +35,7 @@ public class TenantModuleController {
                 .body(modules.list(context, correlation(correlationId)));
     }
 
+    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'tenant.module.manage')")
     @PutMapping("/{moduleKey}")
     public ResponseEntity<Void> setEnabled(@AuthenticationPrincipal TenantContext context,
             @PathVariable String moduleKey, @RequestBody ModuleState state,

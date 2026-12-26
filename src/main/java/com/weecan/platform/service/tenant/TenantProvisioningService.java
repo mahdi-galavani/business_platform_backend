@@ -13,21 +13,21 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** tenant و مدیر نخست آن را در یک عملیات یک‌باره و تراکنشی ایجاد می‌کند؛ برای آن endpoint عمومی وجود ندارد. */
-final class TenantProvisioningService {
+public final class TenantProvisioningService {
     private static final BCryptPasswordEncoder PASSWORD_ENCODER = new BCryptPasswordEncoder(12);
     private final JdbcTemplate jdbc;
     private final EntityManager entityManager;
     private final AuditWriter audit;
     private final TransactionTemplate transaction;
 
-    TenantProvisioningService(JdbcTemplate jdbc, AuditWriter audit, PlatformTransactionManager manager) {
+    public TenantProvisioningService(JdbcTemplate jdbc, AuditWriter audit, PlatformTransactionManager manager) {
         this.jdbc = jdbc;
         this.entityManager = null;
         this.audit = audit;
         this.transaction = new TransactionTemplate(manager);
     }
 
-    TenantProvisioningService(EntityManager entityManager, AuditWriter audit, PlatformTransactionManager manager) {
+    public TenantProvisioningService(EntityManager entityManager, AuditWriter audit, PlatformTransactionManager manager) {
         this.jdbc = null;
         this.entityManager = Objects.requireNonNull(entityManager);
         this.audit = audit;
@@ -58,15 +58,14 @@ final class TenantProvisioningService {
                     tenantId.toString(), roleId.toString());
             update("INSERT INTO membership_role (tenant_id, user_id, role_id) VALUES (?, ?, ?)",
                     tenantId.toString(), userId.toString(), roleId.toString());
-            for (String permission : java.util.List.of("tenant.profile.read", "tenant.profile.update",
-                    "tenant.module.read", "tenant.module.manage", "tenant.access.manage")) {
-                update("INSERT INTO role_permission (tenant_id, role_id, permission_key, scope) VALUES (?, ?, ?, 'ALL')",
-                        tenantId.toString(), roleId.toString(), permission);
-            }
-            for (String module : java.util.List.of("tenant", "identity", "audit", "settings")) {
-                update("INSERT INTO tenant_module (tenant_id, module_key, enabled) VALUES (?, ?, TRUE)",
-                        tenantId.toString(), module);
-            }
+            update("""
+                    INSERT INTO role_permission (tenant_id, role_id, permission_key, scope)
+                    SELECT ?, ?, permission_key, 'ALL' FROM platform_permission WHERE status = 'ACTIVE'
+                    """, tenantId.toString(), roleId.toString());
+            update("""
+                    INSERT INTO tenant_module (tenant_id, module_key, enabled)
+                    SELECT ?, module_key, TRUE FROM platform_module WHERE status = 'ACTIVE'
+                    """, tenantId.toString());
             audit.append(new AuditEvent(tenantId, null, AuditEvent.Action.TENANT_CREATED,
                     AuditEvent.Outcome.SUCCESS, AuditEvent.ResourceType.TENANT, tenantId, correlationId));
         });

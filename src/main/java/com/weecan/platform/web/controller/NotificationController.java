@@ -1,5 +1,6 @@
 package com.weecan.platform.web.controller;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.weecan.platform.service.notifications.NotificationService;
 
 
@@ -25,32 +26,38 @@ public class NotificationController {
     private final NotificationService notifications;
     public NotificationController(NotificationService notifications) { this.notifications = notifications; }
 
+    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'notifications.read')")
     @GetMapping("/{resource}")
     public ResponseEntity<List<Map<String, Object>>> list(@AuthenticationPrincipal TenantContext context,
             @PathVariable String resource) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(notifications.list(context, resource, null));
     }
+    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'notifications.read')")
     @GetMapping("/{resource}/{parent}")
     public ResponseEntity<List<Map<String, Object>>> children(@AuthenticationPrincipal TenantContext context,
             @PathVariable String resource, @PathVariable UUID parent) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(notifications.list(context, resource, parent));
     }
+    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'notifications.manage')")
     @PutMapping("/providers")
     public ResponseEntity<Void> configure(@AuthenticationPrincipal TenantContext context,
             @RequestBody NotificationService.ConfigInput input) {
         notifications.configure(context, input);
         return ResponseEntity.noContent().build();
     }
+    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'notifications.manage')")
     @PostMapping("/templates")
     public Map<String, Long> template(@AuthenticationPrincipal TenantContext context,
             @RequestBody NotificationService.TemplateInput input) {
         return Map.of("revision", notifications.template(context, input));
     }
+    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'notifications.manage')")
     @PostMapping("/messages")
     public Map<String, UUID> enqueue(@AuthenticationPrincipal TenantContext context,
             @RequestBody NotificationService.MessageInput input) {
         return Map.of("id", notifications.enqueue(context, input));
     }
+    @PreAuthorize("@tenantPermissionGuard.has(authentication, 'notifications.manage')")
     @PostMapping("/messages/{id}/cancel")
     public ResponseEntity<Void> cancel(@AuthenticationPrincipal TenantContext context, @PathVariable UUID id) {
         notifications.cancel(context, id);

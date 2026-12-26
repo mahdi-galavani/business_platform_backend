@@ -1,21 +1,33 @@
 package com.weecan.platform.service.access;
 
+import com.weecan.platform.dao.access.RolePermissionRepository;
 import java.util.Objects;
 import java.util.UUID;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 /** بررسی می‌کند کاربر فعالِ عضو tenant، مجوز سراسری لازم را از یک نقش معتبر داشته باشد. */
 @Service
 public class AuthorizationService {
-    @PersistenceContext
-    private EntityManager entityManager;
+    private final RolePermissionRepository rolePermissions;
     private final JdbcTemplate fixtureJdbc;
 
-    public AuthorizationService() { this.fixtureJdbc = null; }
-    public AuthorizationService(JdbcTemplate jdbcTemplate) { this.fixtureJdbc = Objects.requireNonNull(jdbcTemplate); }
+    @Autowired
+    public AuthorizationService(RolePermissionRepository rolePermissions) {
+        this.rolePermissions = Objects.requireNonNull(rolePermissions);
+        this.fixtureJdbc = null;
+    }
+
+    public AuthorizationService() {
+        this.rolePermissions = null;
+        this.fixtureJdbc = null;
+    }
+
+    public AuthorizationService(JdbcTemplate jdbcTemplate) {
+        this.rolePermissions = null;
+        this.fixtureJdbc = Objects.requireNonNull(jdbcTemplate);
+    }
 
     public boolean hasTenantWidePermission(UUID tenantId, UUID userId, String moduleKey, String permissionKey) {
         Objects.requireNonNull(tenantId, "tenantId");
@@ -47,12 +59,6 @@ public class AuthorizationService {
                     userId.toString(), permissionKey);
             return count != null && count > 0;
         }
-        Number count = (Number) entityManager.createNativeQuery(sql)
-                .setParameter(1, moduleKey)
-                .setParameter(2, tenantId.toString())
-                .setParameter(3, userId.toString())
-                .setParameter(4, permissionKey)
-                .getSingleResult();
-        return count.longValue() > 0;
+        return rolePermissions.hasTenantPermission(tenantId.toString(), userId.toString(), moduleKey, permissionKey);
     }
 }

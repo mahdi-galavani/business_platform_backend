@@ -7,11 +7,11 @@ public final class TenantContext {
     private final UUID actorId;
     private final boolean mfaVerified;
 
-    TenantContext(UUID tenantId, UUID actorId) {
+    public TenantContext(UUID tenantId, UUID actorId) {
         this(tenantId, actorId, false);
     }
 
-    TenantContext(UUID tenantId, UUID actorId, boolean mfaVerified) {
+    public TenantContext(UUID tenantId, UUID actorId, boolean mfaVerified) {
         this.tenantId = tenantId;
         this.actorId = actorId;
         this.mfaVerified = mfaVerified;
