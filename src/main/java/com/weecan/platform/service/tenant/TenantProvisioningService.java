@@ -50,8 +50,9 @@ public final class TenantProvisioningService {
                     VALUES (?, ?, ?, ?, ?, ?, ?)
                     """, tenantId.toString(), request.displayName().strip(), trimToNull(request.legalName()),
                     trimToNull(request.publicSlug()), request.locale(), request.timeZone(), request.currencyCode());
-            update("INSERT INTO app_user (id, username, password_hash) VALUES (?, ?, ?)",
-                    userId.toString(), request.initialAdminUsername().strip(), passwordHash);
+            update("INSERT INTO app_user (id, username, password_hash, created_by, updated_by) VALUES (?, ?, ?, ?, ?)",
+                    userId.toString(), request.initialAdminUsername().strip(), passwordHash,
+                    userId.toString(), userId.toString());
             update("INSERT INTO tenant_membership (tenant_id, user_id, active) VALUES (?, ?, TRUE)",
                     tenantId.toString(), userId.toString());
             update("INSERT INTO tenant_role (tenant_id, id, role_key) VALUES (?, ?, 'tenant_admin')",

@@ -53,6 +53,12 @@ public class OrderController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(orders.orders(context));
     }
 
+    @PreAuthorize("hasRole('commerce.manage')")
+    @GetMapping("/orders/all")
+    public ResponseEntity<List<Map<String, Object>>> allOrders(@AuthenticationPrincipal TenantContext context) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(orders.allOrders(context));
+    }
+
     @PreAuthorize("hasRole('commerce.read')")
     @GetMapping("/orders/{id}/lines")
     public ResponseEntity<List<Map<String, Object>>> lines(@AuthenticationPrincipal TenantContext context, @PathVariable UUID id) {

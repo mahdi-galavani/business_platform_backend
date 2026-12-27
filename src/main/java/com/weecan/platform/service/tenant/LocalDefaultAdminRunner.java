@@ -59,8 +59,9 @@ final class LocalDefaultAdminRunner implements ApplicationRunner {
                 Integer reserved = jdbc.queryForObject("SELECT COUNT(*) FROM app_user WHERE id = ?", Integer.class,
                         userId.toString());
                 if (reserved != null && reserved > 0) userId = UUID.randomUUID();
-                jdbc.update("INSERT INTO app_user (id, username, password_hash) VALUES (?, 'admin', ?)",
-                        userId.toString(), new BCryptPasswordEncoder(12).encode("admin"));
+                jdbc.update("INSERT INTO app_user (id, username, password_hash, created_by, updated_by) VALUES (?, 'admin', ?, ?, ?)",
+                        userId.toString(), new BCryptPasswordEncoder(12).encode("admin"),
+                        userId.toString(), userId.toString());
             } else {
                 userId = userIds.getFirst();
             }

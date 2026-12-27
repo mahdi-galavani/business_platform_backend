@@ -113,12 +113,13 @@ public class TenantInvitationService {
         String newPasswordHash = PASSWORD_ENCODER.encode(password);
         transaction.executeWithoutResult(status -> {
             Invitation invitation = queries.list("""
-                    SELECT id, tenant_id, username, role_id FROM tenant_invitation
+                    SELECT id, tenant_id, username, role_id, created_by FROM tenant_invitation
                     WHERE token_hash = ? AND consumed_at IS NULL AND revoked_at IS NULL
                       AND expires_at > CURRENT_TIMESTAMP(6)
                     FOR UPDATE
                     """, row -> new Invitation(UUID.fromString((String) row[0]),
-                    UUID.fromString((String) row[1]), (String) row[2], UUID.fromString((String) row[3])), tokenHash(token)).stream().findFirst()
+                    UUID.fromString((String) row[1]), (String) row[2], UUID.fromString((String) row[3]),
+                    UUID.fromString((String) row[4])), tokenHash(token)).stream().findFirst()
                     .orElseThrow(() -> new IllegalArgumentException("Invalid or expired invitation"));
             long activeTenant = queries.count("SELECT COUNT(*) FROM tenant WHERE id = ? AND status = 'ACTIVE'",
                     invitation.tenantId().toString());
@@ -136,8 +137,9 @@ public class TenantInvitationService {
             UUID userId;
             if (existing.isEmpty()) {
                 userId = UuidCreator.getTimeOrderedEpoch();
-                queries.update("INSERT INTO app_user (id, username, password_hash) VALUES (?, ?, ?)",
-                        userId.toString(), invitation.username(), newPasswordHash);
+                queries.update("INSERT INTO app_user (id, username, password_hash, created_by, updated_by) VALUES (?, ?, ?, ?, ?)",
+                        userId.toString(), invitation.username(), newPasswordHash,
+                        invitation.createdBy().toString(), invitation.createdBy().toString());
             } else {
                 userId = authentication.authenticateExistingAccountForInvitation(invitation.username(), password,
                         invitation.tenantId(), correlationId, mfaCode);
@@ -194,6 +196,6 @@ public class TenantInvitationService {
         }
     }
 
-    private record Invitation(UUID id, UUID tenantId, String username, UUID roleId) { }
+    private record Invitation(UUID id, UUID tenantId, String username, UUID roleId, UUID createdBy) { }
     public record IssuedInvitation(UUID id, String token, Instant expiresAt) { }
 }

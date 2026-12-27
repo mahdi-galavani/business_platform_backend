@@ -157,6 +157,16 @@ public class OrderService {
         permit(context, false);
         return rows("""
                 SELECT id, actor_id, warehouse_id, location_id, currency, total, status, created_at
+                FROM commerce_order WHERE tenant_id = ? AND actor_id = ? ORDER BY created_at DESC LIMIT 500
+                """, "id actorId warehouseId locationId currency total status createdAt", tenant(context),
+                context.actorId().toString());
+    }
+
+    public List<Map<String, Object>> allOrders(TenantContext context) {
+        if (context == null || !authorization.hasTenantWidePermission(context.tenantId(), context.actorId(),
+                "commerce", "commerce.manage")) throw new AccessDeniedException("Operation denied");
+        return rows("""
+                SELECT id, actor_id, warehouse_id, location_id, currency, total, status, created_at
                 FROM commerce_order WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 500
                 """, "id actorId warehouseId locationId currency total status createdAt", tenant(context));
     }
@@ -164,7 +174,7 @@ public class OrderService {
     public List<Map<String, Object>> lines(TenantContext context, UUID order) {
         permit(context, false);
         String t = tenant(context);
-        require("SELECT id FROM commerce_order WHERE tenant_id = ? AND id = ?", t, order.toString());
+        requireOrderAccess(context, t, order);
         return rows("""
                 SELECT product_id, sku, product_name, variant_label, unit_name, unit_price, unit_discount,
                     quantity, returned_quantity, line_total FROM commerce_order_line WHERE tenant_id = ? AND order_id = ?
@@ -174,7 +184,7 @@ public class OrderService {
     public List<Map<String, Object>> events(TenantContext context, UUID order) {
         permit(context, false);
         String t = tenant(context);
-        require("SELECT id FROM commerce_order WHERE tenant_id = ? AND id = ?", t, order.toString());
+        requireOrderAccess(context, t, order);
         return rows("""
                 SELECT event_type, actor_id, reference_id, occurred_at FROM commerce_order_event
                 WHERE tenant_id = ? AND order_id = ? ORDER BY occurred_at, id
@@ -195,6 +205,15 @@ public class OrderService {
     private void lockCart(String t, String actor) {
         db.update("INSERT INTO commerce_cart (tenant_id, actor_id) VALUES (?, ?) ON DUPLICATE KEY UPDATE actor_id = actor_id", t, actor);
         require("SELECT actor_id FROM commerce_cart WHERE tenant_id = ? AND actor_id = ? FOR UPDATE", t, actor);
+    }
+    private void requireOrderAccess(TenantContext context, String tenantId, UUID orderId) {
+        Object[] order = require("SELECT actor_id FROM commerce_order WHERE tenant_id = ? AND id = ?",
+                tenantId, orderId.toString());
+        boolean manager = authorization.hasTenantWidePermission(context.tenantId(), context.actorId(),
+                "commerce", "commerce.manage");
+        if (!manager && !context.actorId().toString().equals(order[0])) {
+            throw new AccessDeniedException("Operation denied");
+        }
     }
     private void permit(TenantContext c, boolean write) {
         if (c == null || !authorization.hasTenantWidePermission(c.tenantId(), c.actorId(), "commerce", write ? "commerce.manage" : "commerce.read"))

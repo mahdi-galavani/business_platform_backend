@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import jakarta.servlet.http.HttpServletRequest;
 
 @RestController
 @ConditionalOnProperty(name = "platform.identity.enabled", havingValue = "true")
@@ -31,7 +32,8 @@ public class UserProfileController {
     @PutMapping
     @PreAuthorize("hasRole('identity.profile.update')")
     public ResponseEntity<UserProfileDto> update(@AuthenticationPrincipal TenantContext context,
-            @RequestBody UserProfileDto profile) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(profiles.update(context.actorId(), profile));
+            @RequestBody UserProfileDto profile, HttpServletRequest request) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(profiles.update(context.actorId(), profile, request.getRemoteAddr()));
     }
 }
