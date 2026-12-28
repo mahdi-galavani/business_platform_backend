@@ -214,6 +214,60 @@ public class AcademyService {
         return enrollLocked(context, classId, studentId, discount, courseClass, correlation);
     }
 
+    /** Self-service enrollment is limited to free classes and the authenticated member's own student profile. */
+    public UUID customerEnroll(TenantContext context, UUID classId, UUID correlation) {
+        String tenant = tenant(context);
+        if (count("SELECT COUNT(*) FROM tenant_module WHERE tenant_id = ? AND module_key = 'academy' AND enabled = TRUE", tenant) == 0)
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        ClassRow courseClass = openClass(tenant, classId);
+        if (courseClass.tuition().signum() > 0) throw conflict("Online payment is not available for paid courses");
+        if (count("SELECT COUNT(*) FROM academy_waitlist WHERE tenant_id = ? AND class_id = ? AND status = 'WAITING'",
+                tenant, classId.toString()) > 0) throw conflict("This class has a waitlist");
+        Object[] account = requireRow("SELECT first_name, last_name, username FROM app_user WHERE id = ? FOR UPDATE",
+                context.actorId().toString());
+        List<Object[]> linked = db.list("SELECT person_id FROM academy_customer_person WHERE tenant_id = ? AND user_id = ? FOR UPDATE",
+                row -> row, tenant, context.actorId().toString());
+        UUID studentId;
+        if (linked.isEmpty()) {
+            String first = account[0] == null ? "" : ((String) account[0]).trim();
+            String last = account[1] == null ? "" : ((String) account[1]).trim();
+            String name = (first + " " + last).trim();
+            if (name.isBlank()) name = ((String) account[2]).trim();
+            if (name.isBlank() || name.length() > 200) throw conflict("Complete your account profile before enrolling");
+            studentId = id();
+            db.update("INSERT INTO academy_person (tenant_id, id, display_name, student, instructor) VALUES (?, ?, ?, TRUE, FALSE)",
+                    tenant, studentId.toString(), name);
+            db.update("INSERT INTO academy_customer_person (tenant_id, user_id, person_id) VALUES (?, ?, ?)",
+                    tenant, context.actorId().toString(), studentId.toString());
+        } else {
+            studentId = UUID.fromString((String) linked.getFirst()[0]);
+        }
+        return enrollLocked(context, classId, studentId, BigDecimal.ZERO, courseClass, correlation);
+    }
+
+    public List<Map<String, Object>> customerEnrollments(TenantContext context) {
+        return rows("""
+                SELECT e.id, e.class_id, c.course_id, co.title, e.status, e.tuition, e.discount, e.currency,
+                       term.starts_on, term.ends_on
+                FROM academy_customer_person customer
+                JOIN academy_enrollment e ON e.tenant_id = customer.tenant_id AND e.student_id = customer.person_id
+                JOIN academy_class c ON c.tenant_id = e.tenant_id AND c.id = e.class_id
+                JOIN academy_course co ON co.tenant_id = c.tenant_id AND co.id = c.course_id
+                LEFT JOIN academy_term term ON term.tenant_id = c.tenant_id AND term.id = c.term_id
+                WHERE customer.tenant_id = ? AND customer.user_id = ?
+                ORDER BY term.starts_on DESC, co.title
+                """, new String[]{"enrollmentId", "classId", "courseId", "title", "status", "tuition", "discount", "currency", "startsOn", "endsOn"},
+                tenant(context), context.actorId().toString());
+    }
+
+    public boolean ownsCustomerEnrollment(TenantContext context, UUID classId, UUID enrollmentId) {
+        return db.count("""
+                SELECT COUNT(*) FROM academy_customer_person customer
+                JOIN academy_enrollment e ON e.tenant_id = customer.tenant_id AND e.student_id = customer.person_id
+                WHERE customer.tenant_id = ? AND customer.user_id = ? AND e.class_id = ? AND e.id = ?
+                """, tenant(context), context.actorId().toString(), classId.toString(), enrollmentId.toString()) > 0;
+    }
+
     public UUID joinWaitlist(TenantContext context, UUID classId, UUID studentId, UUID correlation) {
         write(context);
         String tenant = tenant(context);

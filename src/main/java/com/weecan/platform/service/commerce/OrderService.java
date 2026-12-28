@@ -53,6 +53,21 @@ public class OrderService {
                 """, "productId sku name price discountAmount currency quantity", tenant(context), context.actorId().toString());
     }
 
+    public List<Map<String, Object>> customerCart(TenantContext context) {
+        requireCustomerCommerce(context);
+        return cart(context);
+    }
+
+    public void customerCartItem(TenantContext context, UUID product, BigDecimal quantity) {
+        requireCustomerCommerce(context);
+        cartItem(context, product, quantity);
+    }
+
+    public List<Map<String, Object>> customerOrders(TenantContext context) {
+        requireCustomerCommerce(context);
+        return orders(context);
+    }
+
     public UUID checkout(TenantContext context, Checkout input) {
         if (input == null || input.requestId() == null || input.warehouseId() == null || input.locationId() == null) throw invalid();
         String t = tenant(context), actor = context.actorId().toString();
@@ -103,6 +118,50 @@ public class OrderService {
         return order;
     }
 
+    /** Places the current user's cart at one stock location that can fulfil every line. */
+    public UUID customerCheckout(TenantContext context, CustomerCheckout input) {
+        if (input == null || input.requestId() == null) throw invalid();
+        String customerName = required(input.customerName(), 200);
+        String customerPhone = required(input.customerPhone(), 32);
+        String deliveryAddress = required(input.deliveryAddress(), 500);
+        requireCustomerCommerce(context);
+        String t = tenant(context), actor = context.actorId().toString();
+        lockCart(t, actor);
+        List<Object[]> prior = db.list("SELECT id, actor_id, customer_name, customer_phone, delivery_address FROM commerce_order WHERE tenant_id = ? AND request_id = ?",
+                row -> row, t, input.requestId().toString());
+        if (!prior.isEmpty()) {
+            if (!actor.equals(prior.getFirst()[1])) throw conflict("Request identifier already used");
+            if (!customerName.equals(prior.getFirst()[2]) || !customerPhone.equals(prior.getFirst()[3])
+                    || !deliveryAddress.equals(prior.getFirst()[4])) throw conflict("Request identifier already used with different delivery details");
+            return UUID.fromString((String) prior.getFirst()[0]);
+        }
+        List<Object[]> locations = db.list("""
+                SELECT b.warehouse_id, b.location_id
+                FROM commerce_cart_item ci
+                JOIN inventory_balance b ON b.tenant_id = ci.tenant_id AND b.product_id = ci.product_id
+                WHERE ci.tenant_id = ? AND ci.actor_id = ?
+                GROUP BY b.warehouse_id, b.location_id
+                HAVING COUNT(DISTINCT b.product_id) = (
+                    SELECT COUNT(*) FROM commerce_cart_item WHERE tenant_id = ? AND actor_id = ?
+                )
+                AND SUM(CASE WHEN b.on_hand - b.reserved < ci.quantity THEN 1 ELSE 0 END) = 0
+                ORDER BY b.warehouse_id, b.location_id
+                LIMIT 1
+                """, row -> row, t, actor, t, actor);
+        if (locations.isEmpty()) throw conflict("No single fulfilment location has enough stock for this cart");
+        Object[] location = locations.getFirst();
+        UUID order = checkout(context, new Checkout(input.requestId(), UUID.fromString((String) location[0]),
+                UUID.fromString((String) location[1])));
+        db.update("UPDATE commerce_order SET customer_name = ?, customer_phone = ?, delivery_address = ? WHERE tenant_id = ? AND id = ?",
+                customerName, customerPhone, deliveryAddress, t, order.toString());
+        return order;
+    }
+
+    private void requireCustomerCommerce(TenantContext context) {
+        if (db.count("SELECT COUNT(*) FROM tenant_module WHERE tenant_id = ? AND module_key = 'commerce' AND enabled = TRUE",
+                tenant(context)) == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    }
+
     public void transition(TenantContext context, UUID order, boolean fulfill) {
         String t = tenant(context);
         Object[] row = require("SELECT status FROM commerce_order WHERE tenant_id = ? AND id = ? FOR UPDATE", t, order.toString());
@@ -147,17 +206,19 @@ public class OrderService {
 
     public List<Map<String, Object>> orders(TenantContext context) {
         return rows("""
-                SELECT id, actor_id, warehouse_id, location_id, currency, total, status, created_at
+                SELECT id, actor_id, warehouse_id, location_id, customer_name, customer_phone, delivery_address,
+                    currency, total, status, created_at
                 FROM commerce_order WHERE tenant_id = ? AND actor_id = ? ORDER BY created_at DESC LIMIT 500
-                """, "id actorId warehouseId locationId currency total status createdAt", tenant(context),
+                """, "id actorId warehouseId locationId customerName customerPhone deliveryAddress currency total status createdAt", tenant(context),
                 context.actorId().toString());
     }
 
     public List<Map<String, Object>> allOrders(TenantContext context) {
         return rows("""
-                SELECT id, actor_id, warehouse_id, location_id, currency, total, status, created_at
+                SELECT id, actor_id, warehouse_id, location_id, customer_name, customer_phone, delivery_address,
+                    currency, total, status, created_at
                 FROM commerce_order WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 500
-                """, "id actorId warehouseId locationId currency total status createdAt", tenant(context));
+                """, "id actorId warehouseId locationId customerName customerPhone deliveryAddress currency total status createdAt", tenant(context));
     }
 
     public List<Map<String, Object>> lines(TenantContext context, UUID order) {
@@ -189,6 +250,10 @@ public class OrderService {
     static BigDecimal lineTotal(BigDecimal price, BigDecimal discount, BigDecimal quantity) {
         return price.subtract(discount).multiply(quantity).setScale(2, RoundingMode.HALF_UP);
     }
+    private static String required(String value, int maxLength) {
+        if (value == null || value.isBlank() || value.strip().length() > maxLength) throw invalid();
+        return value.strip();
+    }
     private void lockCart(String t, String actor) {
         db.update("INSERT INTO commerce_cart (tenant_id, actor_id) VALUES (?, ?) ON DUPLICATE KEY UPDATE actor_id = actor_id", t, actor);
         require("SELECT actor_id FROM commerce_cart WHERE tenant_id = ? AND actor_id = ? FOR UPDATE", t, actor);
@@ -218,5 +283,6 @@ public class OrderService {
     private static ResponseStatusException invalid() { return new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid order input"); }
     private static ResponseStatusException conflict(String message) { return new ResponseStatusException(HttpStatus.CONFLICT, message); }
     public record Checkout(UUID requestId, UUID warehouseId, UUID locationId) { }
+    public record CustomerCheckout(UUID requestId, String customerName, String customerPhone, String deliveryAddress) { }
     public record ReturnInput(UUID requestId, UUID productId, BigDecimal quantity) { }
 }

@@ -55,6 +55,8 @@ public class PublicCatalogService {
                 JOIN academy_course course ON course.tenant_id = tenant.id
                 LEFT JOIN academy_class course_class ON course_class.tenant_id = course.tenant_id
                   AND course_class.course_id = course.id AND course_class.status = 'OPEN'
+                  AND EXISTS (SELECT 1 FROM academy_term current_term WHERE current_term.tenant_id = course_class.tenant_id
+                    AND current_term.id = course_class.term_id AND current_term.ends_on >= CURRENT_DATE)
                 LEFT JOIN academy_person instructor ON instructor.tenant_id = course_class.tenant_id
                   AND instructor.id = course_class.instructor_id AND instructor.instructor = TRUE
                 LEFT JOIN academy_term term ON term.tenant_id = course_class.tenant_id AND term.id = course_class.term_id
@@ -65,9 +67,9 @@ public class PublicCatalogService {
                 WHERE branding.public_slug = ?
                 ORDER BY course.title, term.starts_on
                 LIMIT 500
-                """, (rs, row) -> new Course(UUID.fromString(rs.getString(1)), rs.getString(2), rs.getString(3),
+                """, (rs, row) -> new Course(UUID.fromString(rs.getString(7) == null ? rs.getString(1) : rs.getString(7)), rs.getString(2), rs.getString(3),
                 rs.getString(4), rs.getBigDecimal(5), rs.getString(6), uuid(rs.getString(7)), rs.getString(8),
-                localDate(rs.getObject(9)), localDate(rs.getObject(10)), (Integer) rs.getObject(11)), slug);
+                localDate(rs.getObject(9)), localDate(rs.getObject(10)), integer(rs.getObject(11))), slug);
         requirePublicTenant(slug, rows.isEmpty());
         return rows;
     }
@@ -87,6 +89,7 @@ public class PublicCatalogService {
     }
     private static ResponseStatusException notFound() { return new ResponseStatusException(HttpStatus.NOT_FOUND); }
     private static UUID uuid(String value) { return value == null ? null : UUID.fromString(value); }
+    private static Integer integer(Object value) { return value == null ? null : ((Number) value).intValue(); }
     private static LocalDate localDate(Object value) {
         if (value == null) return null;
         if (value instanceof LocalDate date) return date;

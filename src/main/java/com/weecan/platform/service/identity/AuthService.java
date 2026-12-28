@@ -117,8 +117,8 @@ public final class AuthService {
         UUID userId = UUID.fromString((String) row[1]);
         boolean mfaVerified = (boolean) row[2];
 
-        // Ensure membership still active.
-        /*Number memberCount = jdbc.queryForObject(
+        // Recheck tenant and membership on every request so suspended tenants or revoked members lose access immediately.
+        Number memberCount = jdbc.queryForObject(
                 """
                 SELECT COUNT(*) FROM tenant_membership m
                 JOIN tenant t ON t.id = m.tenant_id AND t.status = 'ACTIVE'
@@ -128,7 +128,7 @@ public final class AuthService {
 
         if (memberCount == null || memberCount.intValue() != 1) {
             return null;
-        }*/
+        }
 
         return new TenantContext(tenantId, userId, mfaVerified);
     }

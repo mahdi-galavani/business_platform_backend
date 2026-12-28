@@ -44,6 +44,14 @@ public class TenantBrandingService {
                 (String) row[4], (String) row[5], (String) row[6], (String) row[7], (String) row[8], (String) row[9]);
     }
 
+    /** Minimal self-service identity used for links back to this member's public tenant site. */
+    public PortalIdentity portalIdentity(TenantContext context) {
+        Objects.requireNonNull(context);
+        Object[] row = (Object[]) entityManager.createNativeQuery("SELECT display_name, public_slug FROM tenant_branding_profile WHERE tenant_id = ?")
+                .setParameter(1, context.tenantId().toString()).getSingleResult();
+        return new PortalIdentity((String) row[0], (String) row[1]);
+    }
+
     public void update(TenantContext context, BrandingUpdate update, UUID correlationId) {
         Objects.requireNonNull(context);
         Objects.requireNonNull(correlationId);
@@ -184,4 +192,6 @@ public class TenantBrandingService {
 
     public record BrandingUpdate(String displayName, String legalName, String publicSlug, String locale,
             String timeZone, String currencyCode, String primaryColor, String accentColor) { }
+
+    public record PortalIdentity(String displayName, String publicSlug) { }
 }
