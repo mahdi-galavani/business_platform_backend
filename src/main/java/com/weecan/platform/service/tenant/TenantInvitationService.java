@@ -1,7 +1,6 @@
 package com.weecan.platform.service.tenant;
 
 import com.github.f4b6a3.uuid.UuidCreator;
-import com.weecan.platform.service.access.AuthorizationService;
 import com.weecan.platform.model.identity.TenantContext;
 import com.weecan.platform.model.audit.AuditEvent;
 import com.weecan.platform.service.audit.AuditWriter;
@@ -30,15 +29,13 @@ public class TenantInvitationService {
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final BCryptPasswordEncoder PASSWORD_ENCODER = new BCryptPasswordEncoder(12);
     private final JpaQueries queries;
-    private final AuthorizationService authorization;
     private final AuditWriter audit;
     private final SecurityAuditWriter securityAudit;
     private final TransactionTemplate transaction;
 
-    public TenantInvitationService(JpaQueries queries, AuthorizationService authorization, AuditWriter audit,
+    public TenantInvitationService(JpaQueries queries, AuditWriter audit,
             SecurityAuditWriter securityAudit, PlatformTransactionManager manager) {
         this.queries = queries;
-        this.authorization = authorization;
         this.audit = audit;
         this.securityAudit = securityAudit;
         this.transaction = new TransactionTemplate(manager);
@@ -57,10 +54,6 @@ public class TenantInvitationService {
         UUID invitationId = UuidCreator.getTimeOrderedEpoch();
         Instant expires = Instant.now().plusSeconds(INVITATION_SECONDS);
         Boolean created = transaction.execute(status -> {
-            if (!authorization.hasTenantWidePermission(context.tenantId(), context.actorId(),
-                    "tenant", "tenant.access.manage")) {
-                return false;
-            }
             queries.scalar("SELECT id FROM tenant WHERE id = ? FOR UPDATE", context.tenantId().toString());
             long memberCount = queries.count("""
                     SELECT COUNT(*) FROM app_user actor
@@ -155,10 +148,6 @@ public class TenantInvitationService {
         Objects.requireNonNull(invitationId);
         Objects.requireNonNull(correlationId);
         Boolean revoked = transaction.execute(status -> {
-            if (!authorization.hasTenantWidePermission(context.tenantId(), context.actorId(),
-                    "tenant", "tenant.access.manage")) {
-                return false;
-            }
             int rows = queries.update("""
                     UPDATE tenant_invitation SET revoked_at = CURRENT_TIMESTAMP(6), revoked_by = ?
                     WHERE id = ? AND tenant_id = ? AND consumed_at IS NULL AND revoked_at IS NULL

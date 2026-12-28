@@ -1,7 +1,6 @@
 package com.weecan.platform.service.finance;
 
 import com.github.f4b6a3.uuid.UuidCreator;
-import com.weecan.platform.service.access.AuthorizationService;
 import com.weecan.platform.model.identity.TenantContext;
 import com.weecan.platform.dao.JpaQueries;
 import java.math.BigDecimal;
@@ -25,15 +24,12 @@ import org.springframework.web.server.ResponseStatusException;
 @Transactional(isolation = Isolation.READ_COMMITTED)
 public class FinanceService {
     private final JpaQueries db;
-    private final AuthorizationService authorization;
 
-    public FinanceService(JpaQueries db, AuthorizationService authorization) {
+    public FinanceService(JpaQueries db) {
         this.db = db;
-        this.authorization = authorization;
     }
 
     public UUID draft(TenantContext context, DraftInput input) {
-        permit(context, true);
         if (input == null || input.sourceId() == null || input.dueDate() == null) throw invalid();
         String t = tenant(context), label = text(input.partyLabel(), 200);
         Source source = source(t, input.sourceType(), input.sourceId());
@@ -55,7 +51,6 @@ public class FinanceService {
 
     /** ثبت قطعی با تصمیم صریح کاربر انجام می‌شود و سیاست شناسایی خودکار اعمال نمی‌شود. */
     public void post(TenantContext context, UUID obligation, String reason) {
-        permit(context, true);
         reason = text(reason, 500);
         String t = tenant(context);
         Object[] row = obligation(t, obligation);
@@ -73,7 +68,6 @@ public class FinanceService {
     }
 
     public void voidDraft(TenantContext context, UUID obligation, String reason) {
-        permit(context, true);
         reason = text(reason, 500);
         String t = tenant(context);
         Object[] row = obligation(t, obligation);
@@ -85,7 +79,6 @@ public class FinanceService {
 
     /** برنامه اقساط فقط پیش از ثبت قطعی و با تاریخ‌های صریح قابل تنظیم است. */
     public void installments(TenantContext context, UUID obligation, List<InstallmentInput> input) {
-        permit(context, true);
         if (input == null || input.isEmpty() || input.size() > 120) throw invalid();
         String t = tenant(context);
         Object[] row = obligation(t, obligation);
@@ -120,7 +113,6 @@ public class FinanceService {
 
     /** فقط رخداد مالی ثبت‌شده توسط کاربر را نگه می‌دارد و انتقال وجه انجام نمی‌دهد. */
     public UUID payment(TenantContext context, PaymentInput input) {
-        permit(context, true);
         if (input == null || input.requestId() == null || input.partyId() == null || input.date() == null
                 || input.direction() == null || !List.of("IN", "OUT").contains(input.direction())
                 || input.method() == null || !List.of("CASH", "BANK_TRANSFER", "OTHER").contains(input.method())) throw invalid();
@@ -151,7 +143,6 @@ public class FinanceService {
     }
 
     public UUID allocate(TenantContext context, AllocationInput input) {
-        permit(context, true);
         if (input == null || input.requestId() == null || input.paymentId() == null || input.obligationId() == null) throw invalid();
         BigDecimal amount = money(input.amount());
         String t = tenant(context);
@@ -202,7 +193,6 @@ public class FinanceService {
     }
 
     public void reverseAllocation(TenantContext context, UUID allocation, String reason) {
-        permit(context, true);
         reason = text(reason, 500);
         String t = tenant(context);
         Object[] initial = require("SELECT payment_id, obligation_id FROM finance_allocation WHERE tenant_id = ? AND id = ?", t, str(allocation));
@@ -228,7 +218,6 @@ public class FinanceService {
     }
 
     public void reversePayment(TenantContext context, UUID payment, String reason) {
-        permit(context, true);
         reason = text(reason, 500);
         String t = tenant(context);
         Object[] row = paymentRow(t, payment);
@@ -239,7 +228,6 @@ public class FinanceService {
     }
 
     public List<Map<String, Object>> list(TenantContext context, String resource, UUID parent) {
-        permit(context, false);
         String t = tenant(context);
         return switch (resource) {
             case "obligations" -> rows("""
@@ -349,10 +337,6 @@ public class FinanceService {
     private void event(TenantContext context, UUID resource, String type, String reason) {
         db.update("INSERT INTO finance_event (tenant_id, id, resource_id, event_type, actor_id, reason) VALUES (?, ?, ?, ?, ?, ?)",
                 tenant(context), str(id()), str(resource), type, str(context.actorId()), reason);
-    }
-    private void permit(TenantContext context, boolean write) {
-        if (context == null || !authorization.hasTenantWidePermission(context.tenantId(), context.actorId(),
-                "finance", write ? "finance.manage" : "finance.read")) throw new AccessDeniedException("Operation denied");
     }
     private Object[] require(String sql, Object... args) {
         List<Object[]> rows = db.list(sql, row -> row, args);

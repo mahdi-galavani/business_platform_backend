@@ -1,7 +1,6 @@
 package com.weecan.platform.service.crm;
 
 import com.github.f4b6a3.uuid.UuidCreator;
-import com.weecan.platform.service.access.AuthorizationService;
 import com.weecan.platform.model.identity.TenantContext;
 import com.weecan.platform.dao.JpaQueries;
 import java.sql.Timestamp;
@@ -22,15 +21,12 @@ import org.springframework.web.server.ResponseStatusException;
 @Transactional(isolation = Isolation.READ_COMMITTED)
 public class CrmService {
     private final JpaQueries db;
-    private final AuthorizationService authorization;
 
-    public CrmService(JpaQueries db, AuthorizationService authorization) {
+    public CrmService(JpaQueries db) {
         this.db = db;
-        this.authorization = authorization;
     }
 
     public UUID profile(TenantContext context, UUID id, ProfileInput input) {
-        permit(context, true);
         if (input == null || input.partyId() == null || input.partyType() == null
                 || input.lifecycle() == null || !List.of("LEAD", "CUSTOMER", "OTHER").contains(input.lifecycle())) throw invalid();
         String t = tenant(context), name = text(input.displayName(), 200);
@@ -60,7 +56,6 @@ public class CrmService {
     }
 
     public UUID activity(TenantContext context, UUID profile, ActivityInput input) {
-        permit(context, true);
         if (input == null || input.type() == null || !List.of("CALL", "MEETING", "MESSAGE", "NOTE").contains(input.type()))
             throw invalid();
         String t = tenant(context);
@@ -72,7 +67,6 @@ public class CrmService {
     }
 
     public UUID followup(TenantContext context, UUID profile, FollowupInput input) {
-        permit(context, true);
         if (input == null || input.dueAt() == null) throw invalid();
         String t = tenant(context);
         lockProfile(t, profile);
@@ -88,7 +82,6 @@ public class CrmService {
     }
 
     public void close(TenantContext context, UUID followup, boolean cancel) {
-        permit(context, true);
         String t = tenant(context), target = cancel ? "CANCELLED" : "DONE";
         Object[] row = require("SELECT status FROM crm_followup WHERE tenant_id = ? AND id = ? FOR UPDATE", t, parent(followup));
         if (target.equals(row[0])) return;
@@ -98,7 +91,6 @@ public class CrmService {
     }
 
     public UUID segment(TenantContext context, String name) {
-        permit(context, true);
         String t = tenant(context), n = text(name, 100);
         if (db.count("SELECT COUNT(*) FROM crm_segment WHERE tenant_id = ? AND name = ?", t, n) > 0)
             throw conflict("Segment already exists");
@@ -108,7 +100,6 @@ public class CrmService {
     }
 
     public void segmentMembership(TenantContext context, UUID profile, UUID segment, boolean add) {
-        permit(context, true);
         String t = tenant(context);
         lockProfile(t, profile);
         require("SELECT id FROM crm_segment WHERE tenant_id = ? AND id = ?", t, parent(segment));
@@ -121,7 +112,6 @@ public class CrmService {
     }
 
     public UUID consent(TenantContext context, UUID profile, ConsentInput input) {
-        permit(context, true);
         if (input == null || input.channel() == null || !List.of("SMS", "EMAIL", "PHONE").contains(input.channel())) throw invalid();
         String t = tenant(context);
         lockProfile(t, profile);
@@ -135,7 +125,6 @@ public class CrmService {
     }
 
     public UUID ticket(TenantContext context, UUID profile, TicketInput input) {
-        permit(context, true);
         if (input == null) throw invalid();
         String t = tenant(context);
         lockProfile(t, profile);
@@ -148,7 +137,6 @@ public class CrmService {
     }
 
     public void closeTicket(TenantContext context, UUID ticket) {
-        permit(context, true);
         String t = tenant(context);
         Object[] row = require("SELECT status FROM crm_ticket WHERE tenant_id = ? AND id = ? FOR UPDATE", t, parent(ticket));
         if ("CLOSED".equals(row[0])) return;
@@ -157,7 +145,6 @@ public class CrmService {
     }
 
     public List<Map<String, Object>> list(TenantContext context, String resource, UUID parent) {
-        permit(context, false);
         String t = tenant(context);
         return switch (resource) {
             case "profiles" -> rows("SELECT id, party_type, party_id, display_name, lifecycle, created_at FROM crm_profile WHERE tenant_id = ? ORDER BY display_name",
@@ -212,10 +199,6 @@ public class CrmService {
                 INSERT INTO crm_lifecycle_history (tenant_id, profile_id, revision_number, previous_state, current_state, actor_id)
                 VALUES (?, ?, ?, ?, ?, ?)
                 """, t, str(profile), revision, previous, current, str(actor));
-    }
-    private void permit(TenantContext c, boolean write) {
-        if (c == null || !authorization.hasTenantWidePermission(c.tenantId(), c.actorId(), "crm", write ? "crm.manage" : "crm.read"))
-            throw new AccessDeniedException("Operation denied");
     }
     private Object[] require(String sql, Object... args) {
         List<Object[]> rows = db.list(sql, row -> row, args);

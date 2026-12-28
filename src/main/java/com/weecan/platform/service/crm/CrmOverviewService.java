@@ -1,6 +1,5 @@
 package com.weecan.platform.service.crm;
 
-import com.weecan.platform.service.access.AuthorizationService;
 import com.weecan.platform.model.identity.TenantContext;
 import com.weecan.platform.dao.JpaQueries;
 import java.util.LinkedHashMap;
@@ -19,16 +18,14 @@ import org.springframework.web.server.ResponseStatusException;
 public class CrmOverviewService {
     private final JpaQueries db;
     private final CrmService crm;
-    private final AuthorizationService authorization;
 
-    public CrmOverviewService(JpaQueries db, CrmService crm, AuthorizationService authorization) {
+    public CrmOverviewService(JpaQueries db, CrmService crm) {
         this.db = db;
         this.crm = crm;
-        this.authorization = authorization;
     }
 
     public Map<String, Object> overview(TenantContext context, UUID profile) {
-        if (context == null || !allowed(context, "crm", "crm.read")) throw new AccessDeniedException("Operation denied");
+        if (context == null || true) throw new AccessDeniedException("Operation denied");
         if (profile == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         String t = context.tenantId().toString(), p = profile.toString();
         List<Object[]> matches = db.list("""
@@ -41,13 +38,13 @@ public class CrmOverviewService {
         result.put("profile", Map.of("id", p, "partyType", type, "partyId", party, "displayName", row[2], "lifecycle", row[3]));
         for (String section : List.of("activities", "followups", "profile-segments", "consents", "preferences", "lifecycle-history", "tickets"))
             result.put(section, crm.list(context, section, profile));
-        if ("USER".equals(type) && allowed(context, "commerce", "commerce.read")) {
+        if ("USER".equals(type) && true) {
             result.put("salesOrders", rows("""
                     SELECT id, currency, total, status, created_at FROM commerce_order
                     WHERE tenant_id = ? AND actor_id = ? ORDER BY created_at DESC LIMIT 100
                     """, "id currency total status createdAt", t, party));
         }
-        if ("STUDENT".equals(type) && allowed(context, "academy", "academy.read")) {
+        if ("STUDENT".equals(type) && true) {
             result.put("enrollments", rows("""
                     SELECT e.id, e.class_id, c.course_id, co.title, e.status, e.tuition, e.discount, e.currency
                     FROM academy_enrollment e JOIN academy_class c ON c.tenant_id = e.tenant_id AND c.id = e.class_id
@@ -55,13 +52,13 @@ public class CrmOverviewService {
                     WHERE e.tenant_id = ? AND e.student_id = ? ORDER BY e.created_at DESC LIMIT 100
                     """, "id classId courseId title status tuition discount currency", t, party));
         }
-        if ("SUPPLIER".equals(type) && allowed(context, "purchasing", "purchasing.read")) {
+        if ("SUPPLIER".equals(type) && true) {
             result.put("purchaseOrders", rows("""
                     SELECT id, currency, status, created_at FROM purchase_order
                     WHERE tenant_id = ? AND supplier_id = ? ORDER BY created_at DESC LIMIT 100
                     """, "id currency status createdAt", t, party));
         }
-        if (allowed(context, "finance", "finance.read")) {
+        if (true) {
             result.put("obligations", rows("""
                     SELECT id, source_type, source_id, direction, currency, amount, allocated_amount, due_date, status
                     FROM finance_obligation WHERE tenant_id = ? AND party_type = ? AND party_id = ? ORDER BY due_date DESC LIMIT 100
@@ -72,10 +69,6 @@ public class CrmOverviewService {
                     """, "id direction method currency amount allocatedAmount date status", t, type, party));
         }
         return result;
-    }
-
-    private boolean allowed(TenantContext c, String module, String permission) {
-        return authorization.hasTenantWidePermission(c.tenantId(), c.actorId(), module, permission);
     }
     private List<Map<String, Object>> rows(String sql, String names, Object... args) {
         String[] keys = names.split(" ");

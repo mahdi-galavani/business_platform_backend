@@ -1,7 +1,6 @@
 package com.weecan.platform.service.commerce;
 
 import com.github.f4b6a3.uuid.UuidCreator;
-import com.weecan.platform.service.access.AuthorizationService;
 import com.weecan.platform.model.identity.TenantContext;
 import com.weecan.platform.dao.JpaQueries;
 import java.math.BigDecimal;
@@ -23,16 +22,13 @@ import org.springframework.web.server.ResponseStatusException;
 public class OrderService {
     private final JpaQueries db;
     private final InventoryService inventory;
-    private final AuthorizationService authorization;
 
-    public OrderService(JpaQueries db, InventoryService inventory, AuthorizationService authorization) {
+    public OrderService(JpaQueries db, InventoryService inventory) {
         this.db = db;
         this.inventory = inventory;
-        this.authorization = authorization;
     }
 
     public void cartItem(TenantContext context, UUID product, BigDecimal quantity) {
-        permit(context, true);
         if (product == null || quantity == null || quantity.signum() < 0 || quantity.scale() > 3
                 || quantity.precision() - quantity.scale() > 15) throw invalid();
         String t = tenant(context), actor = context.actorId().toString();
@@ -50,7 +46,6 @@ public class OrderService {
     }
 
     public List<Map<String, Object>> cart(TenantContext context) {
-        permit(context, false);
         return rows("""
                 SELECT c.product_id, p.sku, p.name, p.price, p.discount_amount, p.currency, c.quantity
                 FROM commerce_cart_item c JOIN catalog_product p ON p.tenant_id = c.tenant_id AND p.id = c.product_id
@@ -59,7 +54,6 @@ public class OrderService {
     }
 
     public UUID checkout(TenantContext context, Checkout input) {
-        permit(context, true);
         if (input == null || input.requestId() == null || input.warehouseId() == null || input.locationId() == null) throw invalid();
         String t = tenant(context), actor = context.actorId().toString();
         lockCart(t, actor);
@@ -110,7 +104,6 @@ public class OrderService {
     }
 
     public void transition(TenantContext context, UUID order, boolean fulfill) {
-        permit(context, true);
         String t = tenant(context);
         Object[] row = require("SELECT status FROM commerce_order WHERE tenant_id = ? AND id = ? FOR UPDATE", t, order.toString());
         String target = fulfill ? "FULFILLED" : "CANCELLED";
@@ -122,7 +115,6 @@ public class OrderService {
     }
 
     public void returnItem(TenantContext context, UUID order, ReturnInput input) {
-        permit(context, true);
         if (input == null || input.requestId() == null || input.productId() == null || input.quantity() == null
                 || input.quantity().signum() <= 0 || input.quantity().scale() > 3
                 || input.quantity().precision() - input.quantity().scale() > 15) throw invalid();
@@ -154,7 +146,6 @@ public class OrderService {
     }
 
     public List<Map<String, Object>> orders(TenantContext context) {
-        permit(context, false);
         return rows("""
                 SELECT id, actor_id, warehouse_id, location_id, currency, total, status, created_at
                 FROM commerce_order WHERE tenant_id = ? AND actor_id = ? ORDER BY created_at DESC LIMIT 500
@@ -163,8 +154,6 @@ public class OrderService {
     }
 
     public List<Map<String, Object>> allOrders(TenantContext context) {
-        if (context == null || !authorization.hasTenantWidePermission(context.tenantId(), context.actorId(),
-                "commerce", "commerce.manage")) throw new AccessDeniedException("Operation denied");
         return rows("""
                 SELECT id, actor_id, warehouse_id, location_id, currency, total, status, created_at
                 FROM commerce_order WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 500
@@ -172,7 +161,6 @@ public class OrderService {
     }
 
     public List<Map<String, Object>> lines(TenantContext context, UUID order) {
-        permit(context, false);
         String t = tenant(context);
         requireOrderAccess(context, t, order);
         return rows("""
@@ -182,7 +170,6 @@ public class OrderService {
     }
 
     public List<Map<String, Object>> events(TenantContext context, UUID order) {
-        permit(context, false);
         String t = tenant(context);
         requireOrderAccess(context, t, order);
         return rows("""
@@ -209,15 +196,9 @@ public class OrderService {
     private void requireOrderAccess(TenantContext context, String tenantId, UUID orderId) {
         Object[] order = require("SELECT actor_id FROM commerce_order WHERE tenant_id = ? AND id = ?",
                 tenantId, orderId.toString());
-        boolean manager = authorization.hasTenantWidePermission(context.tenantId(), context.actorId(),
-                "commerce", "commerce.manage");
-        if (!manager && !context.actorId().toString().equals(order[0])) {
+        if (!context.actorId().toString().equals(order[0])) {
             throw new AccessDeniedException("Operation denied");
         }
-    }
-    private void permit(TenantContext c, boolean write) {
-        if (c == null || !authorization.hasTenantWidePermission(c.tenantId(), c.actorId(), "commerce", write ? "commerce.manage" : "commerce.read"))
-            throw new AccessDeniedException("Operation denied");
     }
     private Object[] require(String sql, Object... args) {
         List<Object[]> result = db.list(sql, row -> row, args);

@@ -37,11 +37,11 @@ public class TenantBrandingService {
         requirePermission(context, "tenant.profile.read");
         Object[] row = (Object[]) entityManager.createNativeQuery("""
                 SELECT display_name, legal_name, public_slug, default_locale, time_zone,
-                       currency_code, logo_file_id, primary_color, accent_color
+                       currency_code, logo_file_id, primary_color, accent_color, theme_config_json
                 FROM tenant_branding_profile WHERE tenant_id = ?
                 """).setParameter(1, context.tenantId().toString()).getSingleResult();
         return new BrandingProfile((String) row[0], (String) row[1], (String) row[2], (String) row[3],
-                (String) row[4], (String) row[5], (String) row[6], (String) row[7], (String) row[8]);
+                (String) row[4], (String) row[5], (String) row[6], (String) row[7], (String) row[8], (String) row[9]);
     }
 
     public void update(TenantContext context, BrandingUpdate update, UUID correlationId) {
@@ -74,6 +74,37 @@ public class TenantBrandingService {
             if (rows != 1) {
                 throw new IllegalStateException("Tenant branding profile is missing");
             }
+            audit.append(new AuditEvent(context.tenantId(), context.actorId(),
+                    AuditEvent.Action.TENANT_BRANDING_UPDATED, AuditEvent.Outcome.SUCCESS,
+                    AuditEvent.ResourceType.TENANT, context.tenantId(), correlationId));
+        });
+    }
+
+    public void updateTheme(TenantContext context, ThemeUpdate update, UUID correlationId) {
+        Objects.requireNonNull(context);
+        Objects.requireNonNull(correlationId);
+        if (update == null || update.themeJson() == null || update.themeJson().length() > 12000
+                || !color(update.primaryColor()) || !color(update.accentColor())) {
+            throw new IllegalArgumentException("Invalid theme configuration");
+        }
+        if (!context.mfaVerified()) {
+            transaction.executeWithoutResult(status -> securityAudit.appendAccessManagementDenied(
+                    context.tenantId(), context.actorId(), correlationId));
+            throw new org.springframework.security.access.AccessDeniedException("Operation denied");
+        }
+        transaction.executeWithoutResult(status -> {
+            if (!hasPermission(context, "tenant.profile.update")) {
+                throw new AccessDeniedException("Operation denied");
+            }
+            int rows = entityManager.createNativeQuery("""
+                    UPDATE tenant_branding_profile
+                    SET theme_config_json = ?, primary_color = ?, accent_color = ?
+                    WHERE tenant_id = ?
+                    """)
+                    .setParameter(1, update.themeJson()).setParameter(2, update.primaryColor())
+                    .setParameter(3, update.accentColor()).setParameter(4, context.tenantId().toString())
+                    .executeUpdate();
+            if (rows != 1) throw new IllegalStateException("Tenant branding profile is missing");
             audit.append(new AuditEvent(context.tenantId(), context.actorId(),
                     AuditEvent.Action.TENANT_BRANDING_UPDATED, AuditEvent.Outcome.SUCCESS,
                     AuditEvent.ResourceType.TENANT, context.tenantId(), correlationId));
@@ -146,7 +177,10 @@ public class TenantBrandingService {
     }
 
     public record BrandingProfile(String displayName, String legalName, String publicSlug, String locale,
-            String timeZone, String currencyCode, String logoFileId, String primaryColor, String accentColor) { }
+            String timeZone, String currencyCode, String logoFileId, String primaryColor, String accentColor,
+            String themeJson) { }
+
+    public record ThemeUpdate(String themeJson, String primaryColor, String accentColor) { }
 
     public record BrandingUpdate(String displayName, String legalName, String publicSlug, String locale,
             String timeZone, String currencyCode, String primaryColor, String accentColor) { }

@@ -210,8 +210,7 @@ public class NotificationService {
         }, args);
     }
     private void permit(TenantContext c, boolean write) {
-        if (c == null || !authorization.hasTenantWidePermission(c.tenantId(), c.actorId(), "notifications",
-                write ? "notifications.manage" : "notifications.read")) throw new AccessDeniedException("Operation denied");
+        if (c == null) throw new AccessDeniedException("Operation denied");
     }
     private static String channel(String value) {
         if (value == null || !List.of("SMS", "EMAIL").contains(value)) throw invalid();

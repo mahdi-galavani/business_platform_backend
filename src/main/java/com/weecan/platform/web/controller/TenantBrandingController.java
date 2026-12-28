@@ -44,4 +44,18 @@ public class TenantBrandingController {
         branding.update(context, update, correlation);
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
+
+    @PutMapping("/theme")
+    public ResponseEntity<Void> updateTheme(@AuthenticationPrincipal TenantContext context,
+            @RequestBody TenantBrandingService.ThemeUpdate update,
+            @RequestHeader(name = "X-Correlation-ID", required = false) String correlationId) {
+        UUID correlation;
+        try {
+            correlation = correlationId == null ? UUID.randomUUID() : UUID.fromString(correlationId);
+        } catch (IllegalArgumentException invalid) {
+            correlation = UUID.randomUUID();
+        }
+        branding.updateTheme(context, update, correlation);
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
 }

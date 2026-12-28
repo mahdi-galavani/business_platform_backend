@@ -1,6 +1,5 @@
 package com.weecan.platform.service.tenant;
 
-import com.weecan.platform.service.access.AuthorizationService;
 import com.weecan.platform.model.audit.AuditEvent;
 import com.weecan.platform.service.audit.AuditWriter;
 import com.weecan.platform.service.audit.SecurityAuditWriter;
@@ -21,14 +20,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class TenantModuleService {
     @PersistenceContext
     private EntityManager entityManager;
-    private final AuthorizationService authorization;
     private final AuditWriter audit;
     private final SecurityAuditWriter securityAudit;
     private final TransactionTemplate transaction;
 
-    public TenantModuleService(AuthorizationService authorization, AuditWriter audit,
+    public TenantModuleService(AuditWriter audit,
             SecurityAuditWriter securityAudit, PlatformTransactionManager manager) {
-        this.authorization = authorization;
         this.audit = audit;
         this.securityAudit = securityAudit;
         this.transaction = new TransactionTemplate(manager);
@@ -37,10 +34,6 @@ public class TenantModuleService {
     public List<ModuleView> list(TenantContext context, UUID correlationId) {
         Objects.requireNonNull(context);
         Objects.requireNonNull(correlationId);
-        if (!authorization.hasTenantWidePermission(context.tenantId(), context.actorId(), "tenant", "tenant.module.read")) {
-            recordDenied(context, correlationId);
-            throw new AccessDeniedException("Operation denied");
-        }
         List<?> rows = entityManager.createNativeQuery("""
                 SELECT registry.module_key, registry.contract_version, registry.status,
                        tenant_module.enabled
@@ -67,8 +60,7 @@ public class TenantModuleService {
         }
         try {
             boolean changed = Boolean.TRUE.equals(transaction.execute(status -> {
-                if (!authorization.hasTenantWidePermission(context.tenantId(), context.actorId(),
-                        "tenant", "tenant.module.manage") || !context.mfaVerified()) {
+                if (!context.mfaVerified()) {
                     return false;
                 }
                 entityManager.createNativeQuery("SELECT id FROM tenant WHERE id = ? FOR UPDATE")

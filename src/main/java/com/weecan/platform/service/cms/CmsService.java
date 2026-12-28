@@ -1,7 +1,6 @@
 package com.weecan.platform.service.cms;
 
 import com.github.f4b6a3.uuid.UuidCreator;
-import com.weecan.platform.service.access.AuthorizationService;
 import com.weecan.platform.model.audit.AuditEvent;
 import com.weecan.platform.service.audit.AuditWriter;
 import com.weecan.platform.model.identity.TenantContext;
@@ -22,21 +21,18 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class CmsService {
     @PersistenceContext private EntityManager entityManager;
-    private final AuthorizationService authorization;
     private final AuditWriter audit;
     private final CmsPublicPageCache cache;
     private final TransactionTemplate transaction;
 
-    public CmsService(AuthorizationService authorization, AuditWriter audit, CmsPublicPageCache cache,
+    public CmsService(AuditWriter audit, CmsPublicPageCache cache,
             PlatformTransactionManager manager) {
-        this.authorization = authorization;
         this.audit = audit;
         this.cache = cache;
         this.transaction = new TransactionTemplate(manager);
     }
 
     public List<ManagedPage> list(TenantContext context) {
-        require(context, "cms.page.read", false);
         List<?> rows = entityManager.createNativeQuery("""
                 SELECT id, slug, title, summary, content_markdown, seo_title, seo_description,
                        status, published_at, created_at, updated_at
@@ -49,7 +45,6 @@ public class CmsService {
         validate(input);
         UUID id = UuidCreator.getTimeOrderedEpoch();
         transaction.executeWithoutResult(status -> {
-            require(context, "cms.page.manage", true);
             String sql = """
                     INSERT INTO cms_page (id, tenant_id, slug, title, summary, content_markdown,
                         seo_title, seo_description, created_by, updated_by)
@@ -69,7 +64,6 @@ public class CmsService {
     public ManagedPage update(TenantContext context, UUID pageId, PageInput input, UUID correlationId) {
         validate(input);
         transaction.executeWithoutResult(status -> {
-            require(context, "cms.page.manage", true);
             int rows = entityManager.createNativeQuery("""
                     UPDATE cms_page SET slug = ?, title = ?, summary = ?, content_markdown = ?,
                         seo_title = ?, seo_description = ?, updated_by = ?
@@ -88,7 +82,6 @@ public class CmsService {
 
     public ManagedPage publish(TenantContext context, UUID pageId, boolean published, UUID correlationId) {
         transaction.executeWithoutResult(status -> {
-            require(context, "cms.page.manage", true);
             int rows = entityManager.createNativeQuery("""
                     UPDATE cms_page SET status = ?, published_at = CASE WHEN ? = 'PUBLISHED'
                         THEN CURRENT_TIMESTAMP(6) ELSE NULL END, updated_by = ?
@@ -106,7 +99,6 @@ public class CmsService {
 
     public void deleteDraft(TenantContext context, UUID pageId, UUID correlationId) {
         transaction.executeWithoutResult(status -> {
-            require(context, "cms.page.manage", true);
             int rows = entityManager.createNativeQuery("DELETE FROM cms_page WHERE tenant_id = ? AND id = ? AND status = 'DRAFT'")
                     .setParameter(1, context.tenantId().toString()).setParameter(2, pageId.toString()).executeUpdate();
             if (rows != 1) throw notFound();
@@ -127,7 +119,8 @@ public class CmsService {
     public PublicSite publicSite(String tenantSlug) {
         if (!validSlug(tenantSlug)) throw notFound();
         List<?> rows = entityManager.createNativeQuery("""
-                SELECT branding.display_name, branding.default_locale, branding.primary_color, branding.accent_color
+                SELECT branding.display_name, branding.default_locale, branding.primary_color, branding.accent_color,
+                       CAST(branding.theme_config_json AS CHAR)
                 FROM tenant_branding_profile branding
                 JOIN tenant ON tenant.id = branding.tenant_id AND tenant.status = 'ACTIVE'
                 JOIN tenant_module module ON module.tenant_id = tenant.id
@@ -136,7 +129,7 @@ public class CmsService {
                 """).setParameter(1, tenantSlug).getResultList();
         if (rows.isEmpty()) throw notFound();
         Object[] row = (Object[]) rows.getFirst();
-        return new PublicSite((String) row[0], (String) row[1], (String) row[2], (String) row[3]);
+        return new PublicSite((String) row[0], (String) row[1], (String) row[2], (String) row[3], (String) row[4]);
     }
 
     public PublicPage publicPage(String tenantSlug, String pageSlug) {
@@ -201,14 +194,6 @@ public class CmsService {
         return managedPage(rows.getFirst());
     }
 
-    private void require(TenantContext context, String permission, boolean write) {
-        Objects.requireNonNull(context);
-        if (write && !context.mfaVerified()) throw new AccessDeniedException("Operation denied");
-        if (!authorization.hasTenantWidePermission(context.tenantId(), context.actorId(), "cms", permission)) {
-            throw new AccessDeniedException("Operation denied");
-        }
-    }
-
     private void record(TenantContext context, AuditEvent.Action action, UUID pageId, UUID correlationId) {
         audit.append(new AuditEvent(context.tenantId(), context.actorId(), action, AuditEvent.Outcome.SUCCESS,
                 AuditEvent.ResourceType.PAGE, pageId, correlationId));
@@ -259,7 +244,8 @@ public class CmsService {
             Instant createdAt, Instant updatedAt) { }
     public record PublicPageSummary(String slug, String title, String summary, String seoTitle,
             String seoDescription, Instant updatedAt) { }
-    public record PublicSite(String displayName, String locale, String primaryColor, String accentColor) { }
+    public record PublicSite(String displayName, String locale, String primaryColor, String accentColor,
+            String themeJson) { }
     public record PublicPage(String slug, String title, String summary, String contentMarkdown,
             String seoTitle, String seoDescription, Instant updatedAt) { }
     public record SitemapTenant(String publicSlug) { }

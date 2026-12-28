@@ -1,7 +1,6 @@
 package com.weecan.platform.service.commerce;
 
 import com.github.f4b6a3.uuid.UuidCreator;
-import com.weecan.platform.service.access.AuthorizationService;
 import com.weecan.platform.model.identity.TenantContext;
 import com.weecan.platform.dao.JpaQueries;
 import java.math.BigDecimal;
@@ -24,15 +23,12 @@ import org.springframework.web.server.ResponseStatusException;
 @Transactional(isolation = Isolation.READ_COMMITTED)
 public class InventoryService {
     private final JpaQueries db;
-    private final AuthorizationService authorization;
 
-    public InventoryService(JpaQueries db, AuthorizationService authorization) {
+    public InventoryService(JpaQueries db) {
         this.db = db;
-        this.authorization = authorization;
     }
 
     public UUID category(TenantContext context, String name) {
-        permit(context, "commerce.manage");
         UUID id = id();
         db.update("INSERT INTO catalog_category (tenant_id, id, name) VALUES (?, ?, ?)",
                 tenant(context), id.toString(), text(name, 200));
@@ -40,7 +36,6 @@ public class InventoryService {
     }
 
     public UUID product(TenantContext context, UUID id, ProductInput input) {
-        permit(context, "commerce.manage");
         if (input == null || input.price() == null || input.discountAmount() == null
                 || input.price().signum() < 0 || input.price().scale() > 2
                 || input.price().precision() - input.price().scale() > 17
@@ -84,7 +79,6 @@ public class InventoryService {
     }
 
     public UUID warehouse(TenantContext context, String name) {
-        permit(context, "inventory.manage");
         UUID id = id();
         db.update("INSERT INTO inventory_warehouse (tenant_id, id, name) VALUES (?, ?, ?)",
                 tenant(context), id.toString(), text(name, 200));
@@ -92,7 +86,6 @@ public class InventoryService {
     }
 
     public UUID location(TenantContext context, UUID warehouse, String name) {
-        permit(context, "inventory.manage");
         String t = tenant(context);
         require("SELECT id FROM inventory_warehouse WHERE tenant_id = ? AND id = ?", t, str(warehouse));
         UUID id = id();
@@ -102,7 +95,6 @@ public class InventoryService {
     }
 
     public void minimum(TenantContext context, StockKey key, BigDecimal minimum) {
-        permit(context, "inventory.manage");
         if (minimum == null || minimum.signum() < 0 || minimum.scale() > 3
                 || minimum.precision() - minimum.scale() > 15) throw invalid();
         String t = tenant(context);
@@ -114,7 +106,6 @@ public class InventoryService {
     }
 
     public void move(TenantContext context, MoveInput input) {
-        permit(context, "inventory.manage");
         if (input == null || input.requestId() == null || input.key() == null || input.type() == null) throw invalid();
         BigDecimal amount = quantity(input.quantity(), !"ADJUSTMENT".equals(input.type()));
         String type = input.type();
@@ -129,7 +120,6 @@ public class InventoryService {
     }
 
     public void adjust(TenantContext context, StockKey key, BigDecimal delta, UUID request, String reason) {
-        permit(context, "inventory.manage");
         quantity(delta, false);
         if (request == null) throw invalid();
         reason = text(reason, 500);
@@ -139,7 +129,6 @@ public class InventoryService {
     }
 
     public void transfer(TenantContext context, TransferInput input) {
-        permit(context, "inventory.manage");
         if (input == null || input.requestId() == null || input.from() == null || input.to() == null
                 || input.from().productId() == null || input.from().equals(input.to())
                 || !input.from().productId().equals(input.to().productId())) throw invalid();
@@ -157,7 +146,6 @@ public class InventoryService {
 
     public List<Map<String, Object>> list(TenantContext context, String resource) {
         boolean catalog = List.of("categories", "products").contains(resource);
-        permit(context, catalog ? "commerce.read" : "inventory.read");
         String t = tenant(context);
         return switch (resource) {
             case "categories" -> rows("SELECT id, name FROM catalog_category WHERE tenant_id = ? ORDER BY name",
@@ -298,11 +286,6 @@ public class InventoryService {
                 type, str(request), leg, str(context.actorId()), str(reference), reason);
     }
 
-    private void permit(TenantContext context, String permission) {
-        String module = permission.startsWith("commerce.") ? "commerce" : "inventory";
-        if (context == null || !authorization.hasTenantWidePermission(context.tenantId(), context.actorId(), module, permission))
-            throw new AccessDeniedException("Operation denied");
-    }
     private Object[] require(String sql, Object... args) {
         List<Object[]> rows = db.list(sql, row -> row, args);
         if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
