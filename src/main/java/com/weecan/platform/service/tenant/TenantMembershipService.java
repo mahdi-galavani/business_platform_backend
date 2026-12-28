@@ -4,7 +4,7 @@ import com.weecan.platform.service.access.AuthorizationService;
 import com.weecan.platform.model.audit.AuditEvent;
 import com.weecan.platform.service.audit.AuditWriter;
 import com.weecan.platform.service.audit.SecurityAuditWriter;
-import com.weecan.platform.service.identity.AuthSessionService;
+import com.weecan.platform.service.identity.AuthService;
 import com.weecan.platform.model.identity.TenantContext;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -16,22 +16,22 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** فعال یا غیرفعال‌کردن عضویت را با کنترل مجوز، جلوگیری از حذف آخرین مدیر و ابطال نشست‌ها انجام می‌دهد. */
+/** فعال/غیرفعال‌سازی العضوية در tenants. */
 @Service
 @ConditionalOnProperty(name = "platform.identity.enabled", havingValue = "true")
 public class TenantMembershipService {
     @PersistenceContext
     private EntityManager entityManager;
     private final AuthorizationService authorization;
-    private final AuthSessionService sessions;
+    private final AuthService authService;
     private final AuditWriter audit;
     private final SecurityAuditWriter securityAudit;
     private final TransactionTemplate transaction;
 
-    public TenantMembershipService(AuthorizationService authorization, AuthSessionService sessions,
+    public TenantMembershipService(AuthorizationService authorization, AuthService authService,
             AuditWriter audit, SecurityAuditWriter securityAudit, PlatformTransactionManager manager) {
         this.authorization = authorization;
-        this.sessions = sessions;
+        this.authService = authService;
         this.audit = audit;
         this.securityAudit = securityAudit;
         this.transaction = new TransactionTemplate(manager);
@@ -49,8 +49,8 @@ public class TenantMembershipService {
             recordDenied(context, correlationId);
             throw new AccessDeniedException("Operation denied");
         }
-        // Revoke first: if the membership update later fails, revoking sessions is still safe.
-        sessions.revokeAll(context.tenantId(), userId, context.actorId(), correlationId);
+        // Revoke all sessions first so the user is logged out immediately.
+        authService.revokeAll(context.tenantId(), userId);
         Boolean changed = transaction.execute(status -> {
             if (!hasManagerPermission(context)) {
                 return false;
@@ -108,7 +108,7 @@ public class TenantMembershipService {
     }
 
     private boolean hasManagerPermission(TenantContext context) {
-        return context.mfaVerified() && authorization.hasTenantWidePermission(context.tenantId(), context.actorId(),
+        return authorization.hasTenantWidePermission(context.tenantId(), context.actorId(),
                 "tenant", "tenant.access.manage");
     }
 

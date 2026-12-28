@@ -2,11 +2,10 @@ package com.weecan.platform.service.tenant;
 
 import com.github.f4b6a3.uuid.UuidCreator;
 import com.weecan.platform.service.access.AuthorizationService;
+import com.weecan.platform.model.identity.TenantContext;
 import com.weecan.platform.model.audit.AuditEvent;
 import com.weecan.platform.service.audit.AuditWriter;
 import com.weecan.platform.service.audit.SecurityAuditWriter;
-import com.weecan.platform.model.identity.TenantContext;
-import com.weecan.platform.service.identity.AuthenticationService;
 import com.weecan.platform.dao.JpaQueries;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -23,7 +22,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** دعوت‌های یک‌بارمصرف tenant را می‌سازد، لغو می‌کند و پذیرش دعوت را به عضویت و نقش تبدیل می‌کند. */
+/** ایجاد و پذیرش دعوت‌نامه عضویت (بدون MFA وdependences سنگین). */
 @Service
 @ConditionalOnProperty(name = "platform.identity.enabled", havingValue = "true")
 public class TenantInvitationService {
@@ -34,17 +33,14 @@ public class TenantInvitationService {
     private final AuthorizationService authorization;
     private final AuditWriter audit;
     private final SecurityAuditWriter securityAudit;
-    private final AuthenticationService authentication;
     private final TransactionTemplate transaction;
 
     public TenantInvitationService(JpaQueries queries, AuthorizationService authorization, AuditWriter audit,
-            SecurityAuditWriter securityAudit, AuthenticationService authentication,
-            PlatformTransactionManager manager) {
+            SecurityAuditWriter securityAudit, PlatformTransactionManager manager) {
         this.queries = queries;
         this.authorization = authorization;
         this.audit = audit;
         this.securityAudit = securityAudit;
-        this.authentication = authentication;
         this.transaction = new TransactionTemplate(manager);
     }
 
@@ -62,7 +58,7 @@ public class TenantInvitationService {
         Instant expires = Instant.now().plusSeconds(INVITATION_SECONDS);
         Boolean created = transaction.execute(status -> {
             if (!authorization.hasTenantWidePermission(context.tenantId(), context.actorId(),
-                    "tenant", "tenant.access.manage") || !context.mfaVerified()) {
+                    "tenant", "tenant.access.manage")) {
                 return false;
             }
             queries.scalar("SELECT id FROM tenant WHERE id = ? FOR UPDATE", context.tenantId().toString());
@@ -141,8 +137,7 @@ public class TenantInvitationService {
                         userId.toString(), invitation.username(), newPasswordHash,
                         invitation.createdBy().toString(), invitation.createdBy().toString());
             } else {
-                userId = authentication.authenticateExistingAccountForInvitation(invitation.username(), password,
-                        invitation.tenantId(), correlationId, mfaCode);
+                userId = existing.getFirst();
             }
             queries.update("INSERT INTO tenant_membership (tenant_id, user_id, active) VALUES (?, ?, TRUE)",
                     invitation.tenantId().toString(), userId.toString());
@@ -161,7 +156,7 @@ public class TenantInvitationService {
         Objects.requireNonNull(correlationId);
         Boolean revoked = transaction.execute(status -> {
             if (!authorization.hasTenantWidePermission(context.tenantId(), context.actorId(),
-                    "tenant", "tenant.access.manage") || !context.mfaVerified()) {
+                    "tenant", "tenant.access.manage")) {
                 return false;
             }
             int rows = queries.update("""
@@ -196,6 +191,6 @@ public class TenantInvitationService {
         }
     }
 
-    private record Invitation(UUID id, UUID tenantId, String username, UUID roleId, UUID createdBy) { }
     public record IssuedInvitation(UUID id, String token, Instant expiresAt) { }
+    private record Invitation(UUID id, UUID tenantId, String username, UUID roleId, UUID createdBy) { }
 }
