@@ -15,8 +15,15 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.authentication.ProviderManager;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -29,9 +36,9 @@ public final class AuthenticationService {
     private final LoginRateLimiter limiter;
     private final TotpMfaService mfa;
     private final boolean localDefaultAdminMfaBypass;
-    private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder(12);
+    private final AuthenticationManager credentials;
+    private final PasswordEncoder passwordEncoder;
     private final SecureRandom random = new SecureRandom();
-    private final String dummyHash = encoder.encode(UUID.randomUUID().toString());
 
     public AuthenticationService(JdbcTemplate jdbc, SecurityAuditWriter audit, PlatformTransactionManager manager) {
         this(new IdentityQueries(jdbc), audit, manager, new TotpMfaService(jdbc, null));
@@ -49,12 +56,21 @@ public final class AuthenticationService {
 
     public AuthenticationService(IdentityQueries queries, SecurityAuditWriter audit, PlatformTransactionManager manager,
             TotpMfaService mfa, boolean localDefaultAdminMfaBypass) {
+        this(queries, audit, manager, mfa, localDefaultAdminMfaBypass,
+                credentialsManager(queries, new BCryptPasswordEncoder(12)), new BCryptPasswordEncoder(12));
+    }
+
+    public AuthenticationService(IdentityQueries queries, SecurityAuditWriter audit, PlatformTransactionManager manager,
+            TotpMfaService mfa, boolean localDefaultAdminMfaBypass, AuthenticationManager credentials,
+            PasswordEncoder passwordEncoder) {
         this.queries = Objects.requireNonNull(queries);
         this.audit = audit;
         this.transaction = new TransactionTemplate(manager);
         this.limiter = new LoginRateLimiter(queries, manager, 10, 3000);
         this.mfa = mfa;
         this.localDefaultAdminMfaBypass = localDefaultAdminMfaBypass;
+        this.credentials = Objects.requireNonNull(credentials);
+        this.passwordEncoder = Objects.requireNonNull(passwordEncoder);
     }
 
     public TenantContext authenticate(String username, String password, UUID tenantId, UUID correlationId) {
@@ -72,35 +88,29 @@ public final class AuthenticationService {
                     SecurityAuditWriter.Outcome.DENIED));
             throw new BadCredentialsException("Invalid credentials");
         }
-        boolean validInput = username != null && !username.isBlank() && username.length() <= 200
-                && username.matches("[a-zA-Z0-9._@+\\-]{1,200}")
-                && password != null && password.getBytes(StandardCharsets.UTF_8).length <= 72;
-        var accounts = validInput ? queries.rows("""
-                SELECT id, password_hash, enabled FROM app_user WHERE username = ?
-                """, username).stream().map(row -> new Account(UUID.fromString((String) row[0]),
-                    (String) row[1], Boolean.TRUE.equals(row[2]))).toList() : java.util.List.<Account>of();
-        Account account = accounts.isEmpty() ? null : accounts.getFirst();
-        boolean validHash = account != null && account.passwordHash() != null
-                && account.passwordHash().matches("\\$2[aby]\\$12\\$[./A-Za-z0-9]{53}");
-        String hash = validHash ? account.passwordHash() : dummyHash;
-        boolean matches = encoder.matches(validInput ? password : "invalid", hash);
-        boolean accepted = validInput && account != null && account.enabled() && validHash && matches
-                && isActiveMembership(tenantId, account.id());
+        UUID actorId;
+        try {
+            actorId = verifyCredentials(username, password);
+        } catch (BadCredentialsException invalid) {
+            recordAuthenticationFailure(tenantId, correlationId);
+            throw invalid;
+        }
+        boolean accepted = isActiveMembership(tenantId, actorId);
         boolean mfaVerified = false;
-        if (accepted && mfa.isEnabled(account.id())) {
-            mfaVerified = mfa.verifyEnabled(account.id(), mfaCode);
+        if (accepted && mfa.isEnabled(actorId)) {
+            mfaVerified = mfa.verifyEnabled(actorId, mfaCode);
             accepted = mfaVerified;
         } else if (accepted && localDefaultAdminMfaBypass && "admin".equals(username)) {
             mfaVerified = true;
         }
         boolean authenticationAccepted = accepted;
         transaction.executeWithoutResult(status -> audit.appendAuthentication(tenantId,
-                authenticationAccepted ? account.id() : null, correlationId,
+                authenticationAccepted ? actorId : null, correlationId,
                 authenticationAccepted ? SecurityAuditWriter.Outcome.SUCCESS : SecurityAuditWriter.Outcome.DENIED));
         if (!accepted) {
             throw new BadCredentialsException("Invalid credentials");
         }
-        return new TenantContext(tenantId, account.id(), mfaVerified);
+        return new TenantContext(tenantId, actorId, mfaVerified);
     }
 
     public boolean isActive(TenantContext context) {
@@ -122,29 +132,25 @@ public final class AuthenticationService {
                     correlationId, SecurityAuditWriter.Outcome.DENIED));
             throw new BadCredentialsException("Invalid credentials");
         }
-        boolean validInput = username != null && !username.isBlank() && username.length() <= 200
-                && username.matches("[a-zA-Z0-9._@+\\-]{1,200}")
-                && password != null && password.getBytes(StandardCharsets.UTF_8).length <= 72;
-        var accounts = validInput ? queries.rows("""
-                SELECT id, password_hash, enabled FROM app_user WHERE username = ?
-                """, username).stream().map(row -> new Account(UUID.fromString((String) row[0]),
-                (String) row[1], Boolean.TRUE.equals(row[2]))).toList() : java.util.List.<Account>of();
-        Account account = accounts.isEmpty() ? null : accounts.getFirst();
-        boolean validHash = account != null && account.passwordHash() != null
-                && account.passwordHash().matches("\\$2[aby]\\$12\\$[./A-Za-z0-9]{53}");
-        boolean matches = encoder.matches(validInput ? password : "invalid", validHash ? account.passwordHash() : dummyHash);
-        boolean accepted = validInput && account != null && account.enabled() && validHash && matches;
-        if (accepted && mfa.isEnabled(account.id())) {
-            accepted = mfa.verifyEnabled(account.id(), mfaCode);
+        UUID actorId;
+        try {
+            actorId = verifyCredentials(username, password);
+        } catch (BadCredentialsException invalid) {
+            recordAuthenticationFailure(claimedTenantId, correlationId);
+            throw invalid;
+        }
+        boolean accepted = true;
+        if (mfa.isEnabled(actorId)) {
+            accepted = mfa.verifyEnabled(actorId, mfaCode);
         }
         boolean authenticationAccepted = accepted;
         transaction.executeWithoutResult(status -> audit.appendAuthentication(claimedTenantId,
-                authenticationAccepted ? account.id() : null, correlationId,
+                authenticationAccepted ? actorId : null, correlationId,
                 authenticationAccepted ? SecurityAuditWriter.Outcome.SUCCESS : SecurityAuditWriter.Outcome.DENIED));
         if (!accepted) {
             throw new BadCredentialsException("Invalid credentials");
         }
-        return account.id();
+        return actorId;
     }
 
     AuthSessionService.IssuedSession createSession(TenantContext context, long durationSeconds) {
@@ -240,12 +246,10 @@ public final class AuthenticationService {
         if (account != null && !limiter.acquire(account.username())) {
             throw new BadCredentialsException("Invalid credentials");
         }
-        boolean validHash = account != null && account.passwordHash() != null
-                && account.passwordHash().matches("\\$2[aby]\\$12\\$[./A-Za-z0-9]{53}");
-        boolean matches = encoder.matches(currentPassword != null
-                && currentPassword.getBytes(StandardCharsets.UTF_8).length <= 72 ? currentPassword : "invalid",
-                validHash ? account.passwordHash() : dummyHash);
-        if (account == null || !account.enabled() || !validHash || !matches
+        boolean matches = account != null && account.passwordHash() != null
+                && currentPassword != null && currentPassword.getBytes(StandardCharsets.UTF_8).length <= 72
+                && passwordEncoder.matches(currentPassword, account.passwordHash());
+        if (account == null || !account.enabled() || !matches
                 || !isActiveMembership(context.tenantId(), context.actorId())) {
             throw new BadCredentialsException("Invalid credentials");
         }
@@ -296,6 +300,42 @@ public final class AuthenticationService {
                 WHERE membership.tenant_id = ? AND membership.user_id = ? AND membership.active = TRUE
                 """, tenantId.toString(), actorId.toString());
         return count.longValue() == 1;
+    }
+
+    private UUID verifyCredentials(String username, String password) {
+        boolean validUsername = username != null && !username.isBlank() && username.length() <= 200
+                && username.matches("[a-zA-Z0-9._@+\\-]{1,200}");
+        boolean validPassword = password != null && password.getBytes(StandardCharsets.UTF_8).length <= 72;
+        if (!validUsername || !validPassword) {
+            // Keep malformed and unknown credentials on the same failure path without passing oversized values to BCrypt.
+            try {
+                credentials.authenticate(UsernamePasswordAuthenticationToken.unauthenticated(
+                        validUsername ? username : "invalid-input", validPassword ? password : "invalid-input"));
+            } catch (AuthenticationException ignored) {
+                // The public response is intentionally identical for all invalid credentials.
+            }
+            throw new BadCredentialsException("Invalid credentials");
+        }
+        try {
+            Object principal = credentials.authenticate(
+                    UsernamePasswordAuthenticationToken.unauthenticated(username, password)).getPrincipal();
+            if (principal instanceof IdentityUserPrincipal user) return user.userId();
+            throw new BadCredentialsException("Invalid credentials");
+        } catch (AuthenticationException invalid) {
+            throw new BadCredentialsException("Invalid credentials");
+        }
+    }
+
+    private void recordAuthenticationFailure(UUID tenantId, UUID correlationId) {
+        transaction.executeWithoutResult(status -> audit.appendAuthentication(tenantId, null, correlationId,
+                SecurityAuditWriter.Outcome.DENIED));
+    }
+
+    private static AuthenticationManager credentialsManager(IdentityQueries queries, PasswordEncoder passwordEncoder) {
+        UserDetailsService userDetails = new IdentityUserDetailsService(queries);
+        var provider = new DaoAuthenticationProvider(userDetails);
+        provider.setPasswordEncoder(passwordEncoder);
+        return new ProviderManager(provider);
     }
 
     private record Account(UUID id, String passwordHash, boolean enabled, String username) {

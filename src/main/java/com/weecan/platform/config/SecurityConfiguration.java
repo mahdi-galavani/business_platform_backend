@@ -2,9 +2,12 @@ package com.weecan.platform.config;
 
 import com.weecan.platform.service.identity.AuthSessionService;
 import com.weecan.platform.service.identity.BearerTenantContextFilter;
+import com.weecan.platform.service.identity.TenantBearerAuthenticationProvider;
 import com.weecan.platform.service.access.AuthorizationService;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.ProviderManager;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.context.annotation.Bean;
@@ -33,9 +36,11 @@ public class SecurityConfiguration {
                     .requestMatchers(HttpMethod.GET, "/api/v1/public/**", "/robots.txt").permitAll()
                     .anyRequest().denyAll()).build();
         }
+        AuthenticationManager bearerAuthenticationManager = new ProviderManager(
+                new TenantBearerAuthenticationProvider(sessionService, authorization));
         return http.csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .addFilterBefore(new BearerTenantContextFilter(sessionService, authorization),
+                .addFilterBefore(new BearerTenantContextFilter(bearerAuthenticationManager),
                         UsernamePasswordAuthenticationFilter.class)
                 .exceptionHandling(exceptions -> exceptions.authenticationEntryPoint((request, response, failure) -> {
                     log.warn("Unauthenticated request rejected: method={}, path={}, reason={}",

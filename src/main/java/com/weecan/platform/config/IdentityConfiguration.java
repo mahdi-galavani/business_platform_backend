@@ -2,6 +2,7 @@ package com.weecan.platform.config;
 
 import com.weecan.platform.dao.identity.IdentityQueries;
 import com.weecan.platform.service.identity.AuthenticationService;
+import com.weecan.platform.service.identity.IdentityUserDetailsService;
 import com.weecan.platform.service.identity.TotpMfaService;
 
 
@@ -20,6 +21,12 @@ import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.ProviderManager;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(name = "platform.identity.enabled", havingValue = "true")
@@ -47,17 +54,38 @@ public class IdentityConfiguration {
     }
 
     @Bean
+    PasswordEncoder identityPasswordEncoder() {
+        return new BCryptPasswordEncoder(12);
+    }
+
+    @Bean
+    UserDetailsService identityUserDetailsService(
+            @Qualifier("identityEntityManagerFactory") EntityManagerFactory entityManagerFactory) {
+        var entityManager = SharedEntityManagerCreator.createSharedEntityManager(entityManagerFactory);
+        return new IdentityUserDetailsService(new IdentityQueries(entityManager));
+    }
+
+    @Bean
+    AuthenticationManager identityAuthenticationManager(UserDetailsService identityUserDetailsService,
+            PasswordEncoder identityPasswordEncoder) {
+        var provider = new DaoAuthenticationProvider(identityUserDetailsService);
+        provider.setPasswordEncoder(identityPasswordEncoder);
+        return new ProviderManager(provider);
+    }
+
+    @Bean
     AuthenticationService authenticationService(
             @Qualifier("identityEntityManagerFactory") EntityManagerFactory entityManagerFactory,
             @Qualifier("identityTransactionManager") PlatformTransactionManager transactionManager,
-            Environment environment) {
+            Environment environment, AuthenticationManager identityAuthenticationManager,
+            PasswordEncoder identityPasswordEncoder) {
         var entityManager = SharedEntityManagerCreator.createSharedEntityManager(entityManagerFactory);
         var queries = new IdentityQueries(entityManager);
         var mfa = new TotpMfaService(queries, environment.getProperty("platform.identity.mfa-encryption-key"),
                 transactionManager);
         boolean localAdminMfaBypass = environment.acceptsProfiles(Profiles.of("local", "dev"));
         return new AuthenticationService(queries, new SecurityAuditWriter(entityManager), transactionManager, mfa,
-                localAdminMfaBypass);
+                localAdminMfaBypass, identityAuthenticationManager, identityPasswordEncoder);
     }
 
     private static String required(Environment environment, String name, String fallbackName) {
