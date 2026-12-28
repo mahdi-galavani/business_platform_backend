@@ -32,8 +32,13 @@ public class AuthenticationController {
     @PostMapping("/login")
     public ResponseEntity<LoginResponse> login(@RequestBody LoginRequest request,
             @RequestHeader(name = "X-Correlation-ID", required = false) String correlationId) {
-        if (request == null || request.username() == null || request.password() == null || request.tenantId() == null) {
+        if (request == null || request.username() == null || request.password() == null) {
             throw new org.springframework.security.authentication.BadCredentialsException("Invalid credentials");
+        }
+        if (request.tenantId() == null || request.tenantId().isBlank()) {
+            AuthService.LoginResult result = authService.login(request.username(), request.password());
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                    .body(new LoginResponse(result.accessToken(), result.tenantId()));
         }
         UUID tenantId;
         try {

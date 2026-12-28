@@ -44,29 +44,39 @@ public final class AuthService {
      * Validate credentials and issue a bearer token.
      */
     public String login(String username, String password, UUID tenantId) {
-        Objects.requireNonNull(username, "username");
-        Objects.requireNonNull(password, "password");
         Objects.requireNonNull(tenantId, "tenantId");
+        Account account = authenticate(username, password);
+        requireActiveMembership(account.id(), tenantId);
+        return issueSession(account.id(), tenantId);
+    }
 
-        List<Object[]> accounts = jdbc.query(
+    /** Resolves the organization automatically when an account belongs to exactly one active tenant. */
+    public LoginResult login(String username, String password) {
+        Account account = authenticate(username, password);
+        List<String> memberships = jdbc.query("""
+                SELECT m.tenant_id FROM tenant_membership m JOIN tenant t ON t.id = m.tenant_id
+                WHERE m.user_id = ? AND m.active = TRUE AND t.status = 'ACTIVE' ORDER BY m.tenant_id
+                """, (rs, rowNum) -> rs.getString(1), account.id());
+        if (memberships.size() != 1) throw new BadCredentialsException("Invalid credentials");
+        UUID tenantId = UUID.fromString(memberships.getFirst());
+        return new LoginResult(issueSession(account.id(), tenantId), tenantId);
+    }
+
+    private Account authenticate(String username, String password) {
+        if (username == null || username.isBlank() || password == null || password.isBlank())
+            throw new BadCredentialsException("Invalid credentials");
+        List<Account> accounts = jdbc.query(
                 "SELECT id, password_hash, enabled FROM app_user WHERE username = ?",
-                (rs, rowNum) -> new Object[] { rs.getString("id"), rs.getString("password_hash"), rs.getBoolean("enabled") },
-                username);
-
-        if (accounts.size() != 1) {
+                (rs, rowNum) -> new Account(rs.getString("id"), rs.getString("password_hash"), rs.getBoolean("enabled")),
+                username.strip());
+        if (accounts.size() != 1 || !accounts.getFirst().enabled()
+                || !encoder.matches(password, accounts.getFirst().passwordHash())) {
             throw new BadCredentialsException("Invalid credentials");
         }
+        return accounts.getFirst();
+    }
 
-        Object[] account = accounts.get(0);
-        String userId = (String) account[0];
-        String passwordHash = (String) account[1];
-        boolean enabled = (boolean) account[2];
-
-        if (!enabled || !encoder.matches(password, passwordHash)) {
-            throw new BadCredentialsException("Invalid credentials");
-        }
-
-        // Ensure active membership in the requested tenant.
+    private void requireActiveMembership(String userId, UUID tenantId) {
         Number memberCount = jdbc.queryForObject(
                 """
                 SELECT COUNT(*) FROM tenant_membership m
@@ -74,12 +84,12 @@ public final class AuthService {
                 WHERE m.tenant_id = ? AND m.user_id = ? AND m.active = TRUE
                 """,
                 Integer.class, tenantId.toString(), userId);
-
         if (memberCount == null || memberCount.intValue() != 1) {
             throw new BadCredentialsException("Invalid credentials");
         }
+    }
 
-        // Issue opaque bearer token.
+    private String issueSession(String userId, UUID tenantId) {
         String token = randomToken();
         String tokenHash = sha256(token);
         Instant expires = Instant.now().plusSeconds(SESSION_SECONDS);
@@ -87,7 +97,6 @@ public final class AuthService {
         transaction.executeWithoutResult(status -> jdbc.update(
                 "INSERT INTO auth_session (token_hash, tenant_id, user_id, expires_at, mfa_verified) VALUES (?, ?, ?, ?, FALSE)",
                 tokenHash, tenantId.toString(), userId, Timestamp.from(expires)));
-
         return token;
     }
 
@@ -167,4 +176,7 @@ public final class AuthService {
             throw new IllegalStateException(impossible);
         }
     }
+
+    private record Account(String id, String passwordHash, boolean enabled) { }
+    public record LoginResult(String accessToken, UUID tenantId) { }
 }
