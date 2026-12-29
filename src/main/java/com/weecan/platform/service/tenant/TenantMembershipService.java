@@ -57,7 +57,7 @@ public class TenantMembershipService {
             Number member = (Number) entityManager.createNativeQuery("""
                     SELECT COUNT(*) FROM tenant_membership membership
                     JOIN app_user actor ON actor.id = membership.user_id AND actor.enabled = TRUE
-                    WHERE membership.tenant_id = ? AND membership.user_id = ?
+                    WHERE membership.tenant_id = ? AND membership.user_id = ? AND membership.removed_at IS NULL
                     """).setParameter(1, context.tenantId().toString()).setParameter(2, userId.toString())
                     .getSingleResult();
             if (member.intValue() != 1) {

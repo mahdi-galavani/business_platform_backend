@@ -17,10 +17,16 @@ public class AuthorizationService {
     }
 
     public Set<String> tenantRoleAuthorities(UUID tenantId, UUID userId) {
+        return tenantPermissions(tenantId, userId).stream()
+                .map(permission -> "ROLE_" + permission).collect(Collectors.toUnmodifiableSet());
+    }
+
+    /** Raw permission keys (without the {@code ROLE_} prefix) granted to a member in a tenant. */
+    public Set<String> tenantPermissions(UUID tenantId, UUID userId) {
         if (rolePermissions == null) {
             return Set.of();
         }
         return rolePermissions.findTenantPermissions(tenantId.toString(), userId.toString()).stream()
-                .map(permission -> "ROLE_" + permission).collect(Collectors.toUnmodifiableSet());
+                .collect(Collectors.toUnmodifiableSet());
     }
 }

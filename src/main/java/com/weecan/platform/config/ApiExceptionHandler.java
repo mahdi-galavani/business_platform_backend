@@ -1,6 +1,7 @@
 package com.weecan.platform.config;
 
 import com.weecan.platform.service.storefront.StorefrontException;
+import com.weecan.platform.service.tenant.UserManagementException;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -33,6 +34,14 @@ public class ApiExceptionHandler {
     @ExceptionHandler(DuplicateKeyException.class)
     ProblemDetail conflict(DuplicateKeyException exception) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "A conflicting value already exists");
+    }
+
+    /** Tenant user management errors carry a machine-readable code and a user-facing message. */
+    @ExceptionHandler(UserManagementException.class)
+    ProblemDetail userManagement(UserManagementException exception) {
+        ProblemDetail body = ProblemDetail.forStatusAndDetail(exception.status(), exception.getMessage());
+        body.setProperty("code", exception.code());
+        return body;
     }
 
     /** Storefront error contract: {@code {code, message, details, timestamp}} (see BACKEND_API_SPEC.md). */

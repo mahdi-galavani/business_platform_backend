@@ -142,6 +142,13 @@ public final class AuthService {
         return new TenantContext(tenantId, userId, mfaVerified);
     }
 
+    /** Returns the login name of an account, or null when it does not exist. */
+    public String username(UUID userId) {
+        List<String> rows = jdbc.query("SELECT username FROM app_user WHERE id = ?",
+                (rs, rowNum) -> rs.getString(1), userId.toString());
+        return rows.isEmpty() ? null : rows.getFirst();
+    }
+
     /** Revoke a single bearer token. */
     public void revoke(String token) {
         if (token == null || token.isBlank()) {

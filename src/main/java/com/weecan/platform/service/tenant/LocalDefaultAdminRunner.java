@@ -71,9 +71,9 @@ final class LocalDefaultAdminRunner implements ApplicationRunner {
 
             jdbc.update("""
                     INSERT INTO tenant_membership (tenant_id, user_id, active)
-                    SELECT ?, ?, TRUE WHERE NOT EXISTS (
-                        SELECT 1 FROM tenant_membership WHERE tenant_id = ? AND user_id = ?)
-                    """, tenantKey, userId.toString(), tenantKey, userId.toString());
+                    VALUES (?, ?, TRUE)
+                    ON DUPLICATE KEY UPDATE active = TRUE, removed_at = NULL
+                    """, tenantKey, userId.toString());
             jdbc.update("""
                     INSERT INTO tenant_role (tenant_id, id, role_key)
                     SELECT ?, ?, 'tenant_admin' WHERE NOT EXISTS (

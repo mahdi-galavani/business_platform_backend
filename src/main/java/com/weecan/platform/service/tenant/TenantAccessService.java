@@ -92,6 +92,7 @@ public class TenantAccessService {
                     SELECT COUNT(*) FROM tenant_membership membership
                     JOIN app_user ON app_user.id = membership.user_id AND app_user.enabled = TRUE
                     WHERE membership.tenant_id = ? AND membership.user_id = ? AND membership.active = TRUE
+                      AND membership.removed_at IS NULL
                     """, context.tenantId().toString(), userId.toString());
             long role = queries.count("SELECT COUNT(*) FROM tenant_role WHERE tenant_id = ? AND id = ?",
                     context.tenantId().toString(), roleId.toString());
