@@ -1,6 +1,0 @@
-platform:
-  identity:
-    enabled: true
-  dev:
-    bootstrap-admin:
-      enabled: true
