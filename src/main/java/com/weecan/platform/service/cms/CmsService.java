@@ -7,7 +7,9 @@ import com.weecan.platform.model.identity.TenantContext;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -118,18 +120,33 @@ public class CmsService {
 
     public PublicSite publicSite(String tenantSlug) {
         if (!validSlug(tenantSlug)) throw notFound();
+        // Public branding is not gated on the optional CMS module: a tenant may run only shop or academy.
         List<?> rows = entityManager.createNativeQuery("""
-                SELECT branding.display_name, branding.default_locale, branding.primary_color, branding.accent_color,
-                       CAST(branding.theme_config_json AS CHAR)
+                SELECT branding.tenant_id, branding.display_name, branding.default_locale, branding.primary_color,
+                       branding.accent_color, CAST(branding.theme_config_json AS CHAR)
                 FROM tenant_branding_profile branding
                 JOIN tenant ON tenant.id = branding.tenant_id AND tenant.status = 'ACTIVE'
-                JOIN tenant_module module ON module.tenant_id = tenant.id
-                  AND module.module_key = 'cms' AND module.enabled = TRUE
                 WHERE branding.public_slug = ?
                 """).setParameter(1, tenantSlug).getResultList();
         if (rows.isEmpty()) throw notFound();
         Object[] row = (Object[]) rows.getFirst();
-        return new PublicSite((String) row[0], (String) row[1], (String) row[2], (String) row[3], (String) row[4]);
+        String tenantId = (String) row[0];
+        Map<String, Boolean> modules = new java.util.LinkedHashMap<>();
+        List<?> moduleRows = entityManager.createNativeQuery("""
+                SELECT registry.module_key,
+                       CASE WHEN enabled.enabled = TRUE THEN 'Y' ELSE 'N' END
+                FROM platform_module registry
+                LEFT JOIN tenant_module enabled ON enabled.tenant_id = ?
+                  AND enabled.module_key = registry.module_key
+                WHERE registry.status = 'ACTIVE'
+                ORDER BY registry.module_key
+                """).setParameter(1, tenantId).getResultList();
+        for (Object value : moduleRows) {
+            Object[] module = (Object[]) value;
+            modules.put((String) module[0], "Y".equals(String.valueOf(module[1])));
+        }
+        return new PublicSite(tenantSlug, (String) row[1], (String) row[2], (String) row[3], (String) row[4],
+                (String) row[5], modules);
     }
 
     public PublicPage publicPage(String tenantSlug, String pageSlug) {
@@ -244,8 +261,8 @@ public class CmsService {
             Instant createdAt, Instant updatedAt) { }
     public record PublicPageSummary(String slug, String title, String summary, String seoTitle,
             String seoDescription, Instant updatedAt) { }
-    public record PublicSite(String displayName, String locale, String primaryColor, String accentColor,
-            String themeJson) { }
+    public record PublicSite(String publicSlug, String displayName, String locale, String primaryColor,
+            String accentColor, String themeJson, Map<String, Boolean> modules) { }
     public record PublicPage(String slug, String title, String summary, String contentMarkdown,
             String seoTitle, String seoDescription, Instant updatedAt) { }
     public record SitemapTenant(String publicSlug) { }

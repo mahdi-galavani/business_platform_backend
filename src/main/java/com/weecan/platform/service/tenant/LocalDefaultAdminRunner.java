@@ -28,11 +28,14 @@ final class LocalDefaultAdminRunner implements ApplicationRunner {
     private final JdbcTemplate jdbc;
     private final AuditWriter audit;
     private final TransactionTemplate transaction;
+    private final com.weecan.platform.service.storefront.StorefrontSeedService storefrontSeed;
 
-    LocalDefaultAdminRunner(JdbcTemplate jdbc, AuditWriter audit, PlatformTransactionManager manager) {
+    LocalDefaultAdminRunner(JdbcTemplate jdbc, AuditWriter audit, PlatformTransactionManager manager,
+            com.weecan.platform.service.storefront.StorefrontSeedService storefrontSeed) {
         this.jdbc = jdbc;
         this.audit = audit;
         this.transaction = new TransactionTemplate(manager);
+        this.storefrontSeed = storefrontSeed;
     }
 
     @Override
@@ -90,6 +93,7 @@ final class LocalDefaultAdminRunner implements ApplicationRunner {
                     SELECT ?, module_key, TRUE FROM platform_module WHERE status = 'ACTIVE'
                     ON DUPLICATE KEY UPDATE enabled = TRUE
                     """, tenantKey);
+            storefrontSeed.seedIfEmpty(tenantKey);
 
             if (newTenant) {
                 audit.append(new AuditEvent(TENANT_ID, null, AuditEvent.Action.TENANT_CREATED,

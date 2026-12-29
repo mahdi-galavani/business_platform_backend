@@ -133,7 +133,7 @@ public final class AuthService {
                 JOIN tenant t ON t.id = m.tenant_id AND t.status = 'ACTIVE'
                 WHERE m.tenant_id = ? AND m.user_id = ? AND m.active = TRUE
                 """,
-                Integer.class, tenantId.toString(), userId);
+                Integer.class, tenantId.toString(), userId.toString());
 
         if (memberCount == null || memberCount.intValue() != 1) {
             return null;

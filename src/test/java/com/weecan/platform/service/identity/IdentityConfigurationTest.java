@@ -14,14 +14,14 @@ class IdentityConfigurationTest {
 
     @Test
     void identityIsDisabledByDefault() {
-        contextRunner.run(context -> assertThat(context).doesNotHaveBean(AuthenticationService.class));
+        contextRunner.run(context -> assertThat(context).doesNotHaveBean(AuthService.class));
     }
 
     @Test
     void enabledIdentityUsesExplicitSeparateCredentials() {
         contextRunner.withPropertyValues("platform.identity.enabled=true",
                 "IDENTITY_DATABASE_URL=jdbc:mysql://localhost/isolated", "IDENTITY_DATABASE_USERNAME=test",
-                "IDENTITY_DATABASE_PASSWORD=synthetic").run(context -> assertThat(context).hasSingleBean(AuthenticationService.class));
+                "IDENTITY_DATABASE_PASSWORD=synthetic").run(context -> assertThat(context).hasSingleBean(AuthService.class));
     }
 
     @Test

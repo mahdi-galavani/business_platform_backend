@@ -13,12 +13,14 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Self-service store actions are scoped to the authenticated tenant member. */
+/**
+ * Self-service cart and legacy order lines scoped to the authenticated tenant member.
+ * Checkout, order listing and order lifecycle live in {@link StorefrontPortalController}.
+ */
 @RestController
 @RequestMapping("/api/v1/tenant/portal/shop")
 @PreAuthorize("isAuthenticated()")
@@ -37,18 +39,6 @@ public class CustomerShopController {
             @PathVariable UUID product, @RequestBody Quantity input) {
         orders.customerCartItem(context, product, input == null ? null : input.quantity());
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
-    }
-
-    @PostMapping("/checkout")
-    public ResponseEntity<Map<String, UUID>> checkout(@AuthenticationPrincipal TenantContext context,
-            @RequestBody OrderService.CustomerCheckout input) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(Map.of("id", orders.customerCheckout(context, input)));
-    }
-
-    @GetMapping("/orders")
-    public ResponseEntity<List<Map<String, Object>>> orders(@AuthenticationPrincipal TenantContext context) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(orders.customerOrders(context));
     }
 
     @GetMapping("/orders/{id}/lines")

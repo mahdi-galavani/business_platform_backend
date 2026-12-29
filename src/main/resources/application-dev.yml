@@ -4,3 +4,5 @@ platform:
   dev:
     bootstrap-admin:
       enabled: true
+  storefront:
+    simulated-payments: true

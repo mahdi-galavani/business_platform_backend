@@ -33,6 +33,7 @@ public class SecurityConfiguration {
                     .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                     .authorizeHttpRequests(authorize -> authorize
                             .requestMatchers("/api/v1/auth/login").permitAll()
+                            .requestMatchers("/api/v1/public/**", "/robots.txt").permitAll()
                             .requestMatchers("/health/live", "/health/ready").permitAll()
                             .anyRequest().denyAll())
                     .build();
@@ -45,6 +46,7 @@ public class SecurityConfiguration {
                 .addFilterBefore(bearerAuthFilter, UsernamePasswordAuthenticationFilter.class)
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/api/v1/auth/login").permitAll()
+                        .requestMatchers("/api/v1/public/**", "/robots.txt").permitAll()
                         .requestMatchers("/health/live", "/health/ready").permitAll()
                         .anyRequest().authenticated())
                 .build();
