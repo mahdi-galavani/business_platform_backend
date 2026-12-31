@@ -52,10 +52,6 @@ public class SecurityAuditWriter {
         append(tenantId, actorId, correlationId, "SESSION_REVOKED", Outcome.SUCCESS);
     }
 
-    public void appendMfaEvent(UUID tenantId, UUID actorId, UUID correlationId, Outcome outcome) {
-        append(tenantId, actorId, correlationId, "MFA_ENROLLMENT", outcome);
-    }
-
     private void append(UUID tenantId, UUID actorId, UUID correlationId, String action, Outcome outcome) {
         Objects.requireNonNull(tenantId);
         Objects.requireNonNull(correlationId);

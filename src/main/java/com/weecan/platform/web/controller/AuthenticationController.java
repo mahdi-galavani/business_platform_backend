@@ -39,9 +39,10 @@ public class AuthenticationController {
         }
         List<String> permissions = authorization.tenantPermissions(context.tenantId(), context.actorId())
                 .stream().sorted().toList();
+        List<String> modules = authorization.tenantModules(context.tenantId(), context.actorId());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(new CurrentUser(context.actorId(), context.tenantId(),
-                        authService.username(context.actorId()), permissions));
+                        authService.username(context.actorId()), permissions, modules));
     }
 
     /**
@@ -81,5 +82,6 @@ public class AuthenticationController {
 
     public record LoginRequest(String username, String password, String tenantId) { }
     public record LoginResponse(String accessToken, UUID tenantId) { }
-    public record CurrentUser(UUID userId, UUID tenantId, String username, List<String> permissions) { }
+    public record CurrentUser(UUID userId, UUID tenantId, String username, List<String> permissions,
+            List<String> modules) { }
 }

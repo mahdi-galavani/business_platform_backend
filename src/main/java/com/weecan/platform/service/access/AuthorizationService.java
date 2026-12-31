@@ -29,4 +29,13 @@ public class AuthorizationService {
         return rolePermissions.findTenantPermissions(tenantId.toString(), userId.toString()).stream()
                 .collect(Collectors.toUnmodifiableSet());
     }
+
+    /** Enabled module keys for an active tenant member, used to gate frontend navigation. */
+    public List<String> tenantModules(UUID tenantId, UUID userId) {
+        if (rolePermissions == null) {
+            return List.of();
+        }
+        return rolePermissions.findEnabledTenantModules(tenantId.toString(), userId.toString()).stream()
+                .sorted().toList();
+    }
 }

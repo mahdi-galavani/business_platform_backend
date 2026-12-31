@@ -21,7 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** ایجاد و پذیرش دعوت‌نامه عضویت (بدون MFA وdependences سنگین). */
+/** ایجاد و پذیرش دعوت‌نامه عضویت. */
 @Service
 @ConditionalOnProperty(name = "platform.identity.enabled", havingValue = "true")
 public class TenantInvitationService {
@@ -87,10 +87,6 @@ public class TenantInvitationService {
     }
 
     public void accept(String token, String password, UUID correlationId) {
-        accept(token, password, null, correlationId);
-    }
-
-    public void accept(String token, String password, String mfaCode, UUID correlationId) {
         Objects.requireNonNull(correlationId);
         if (token == null || !token.matches("[A-Za-z0-9_-]{40,64}")) {
             throw new IllegalArgumentException("Invalid or expired invitation");

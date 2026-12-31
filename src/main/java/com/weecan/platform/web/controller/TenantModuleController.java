@@ -27,6 +27,7 @@ public class TenantModuleController {
         this.modules = modules;
     }
 
+    @PreAuthorize("hasRole('tenant.module.read') or hasRole('tenant.module.manage')")
     @GetMapping
     public ResponseEntity<List<TenantModuleService.ModuleView>> list(
             @AuthenticationPrincipal TenantContext context,

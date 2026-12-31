@@ -46,4 +46,17 @@ public interface RolePermissionRepository
             WHERE membership.tenant_id = :tenantId AND membership.user_id = :userId AND membership.active = TRUE
             """, nativeQuery = true)
     List<String> findTenantPermissions(@Param("tenantId") String tenantId, @Param("userId") String userId);
+
+    @Query(value = """
+            SELECT DISTINCT module.module_key
+            FROM tenant_membership membership
+            JOIN tenant ON tenant.id = membership.tenant_id AND tenant.status = 'ACTIVE'
+            JOIN app_user actor ON actor.id = membership.user_id AND actor.enabled = TRUE
+            JOIN tenant_module module ON module.tenant_id = membership.tenant_id AND module.enabled = TRUE
+            JOIN platform_module registry ON registry.module_key = module.module_key AND registry.status = 'ACTIVE'
+            WHERE membership.tenant_id = :tenantId AND membership.user_id = :userId
+                AND membership.active = TRUE
+            ORDER BY module.module_key
+            """, nativeQuery = true)
+    List<String> findEnabledTenantModules(@Param("tenantId") String tenantId, @Param("userId") String userId);
 }

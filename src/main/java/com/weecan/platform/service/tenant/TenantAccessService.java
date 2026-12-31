@@ -5,6 +5,7 @@ import com.weecan.platform.service.audit.AuditWriter;
 import com.weecan.platform.service.audit.SecurityAuditWriter;
 import com.weecan.platform.model.identity.TenantContext;
 import com.weecan.platform.dao.JpaQueries;
+import com.weecan.platform.service.access.AuthorizationService;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -19,13 +20,15 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class TenantAccessService {
     private final JpaQueries queries;
+    private final AuthorizationService authorization;
     private final AuditWriter audit;
     private final SecurityAuditWriter securityAudit;
     private final TransactionTemplate transaction;
 
-    public TenantAccessService(JpaQueries queries, AuditWriter audit,
+    public TenantAccessService(JpaQueries queries, AuthorizationService authorization, AuditWriter audit,
             SecurityAuditWriter securityAudit, PlatformTransactionManager manager) {
         this.queries = queries;
+        this.authorization = authorization;
         this.audit = audit;
         this.securityAudit = securityAudit;
         this.transaction = new TransactionTemplate(manager);
@@ -41,6 +44,23 @@ public class TenantAccessService {
                 WHERE role.tenant_id = ? ORDER BY role.role_key, permission.permission_key
                 """, row -> new RoleView(UUID.fromString((String) row[0]), (String) row[1],
                 (String) row[2], (String) row[3]), context.tenantId().toString());
+    }
+
+    /** فهرست مجوزهای فعال ثبت‌شده به همراه ماژول و فعال بودن آن ماژول برای سازمان. */
+    public List<PermissionView> permissions(TenantContext context, UUID correlationId) {
+        requireManager(context, correlationId);
+        return queries.list("""
+                SELECT permission.permission_key, permission.module_key, permission.description,
+                       COALESCE(module.enabled, FALSE)
+                FROM platform_permission permission
+                JOIN platform_module registry ON registry.module_key = permission.module_key
+                  AND registry.status = 'ACTIVE'
+                LEFT JOIN tenant_module module ON module.tenant_id = ?
+                  AND module.module_key = permission.module_key
+                WHERE permission.status = 'ACTIVE'
+                ORDER BY permission.module_key, permission.permission_key
+                """, row -> new PermissionView((String) row[0], (String) row[1], (String) row[2],
+                truthy(row[3])), context.tenantId().toString());
     }
 
     public UUID createRole(TenantContext context, String roleKey, List<String> permissionKeys, UUID correlationId) {
@@ -232,7 +252,16 @@ public class TenantAccessService {
     }
 
     private boolean hasManagerPermission(TenantContext context) {
-        return context.mfaVerified();
+        return authorization != null
+                && authorization.tenantPermissions(context.tenantId(), context.actorId())
+                        .contains("tenant.access.manage");
+    }
+
+    private static boolean truthy(Object value) {
+        if (value instanceof Boolean flag) {
+            return flag;
+        }
+        return value instanceof Number number && number.intValue() != 0;
     }
 
     private void requireManager(TenantContext context, UUID correlationId) {
@@ -252,4 +281,6 @@ public class TenantAccessService {
     }
 
     public record RoleView(UUID id, String roleKey, String permissionKey, String scope) { }
+
+    public record PermissionView(String key, String moduleKey, String description, boolean moduleEnabled) { }
 }

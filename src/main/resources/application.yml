@@ -8,7 +8,7 @@ spring:
   datasource:
     url: ${DATABASE_URL:jdbc:mysql://localhost:3306/business_platform}
     username: ${DATABASE_USERNAME:root}
-    password: ${DATABASE_PASSWORD:root}
+    password: ${DATABASE_PASSWORD:rootroot}
     hikari:
       connection-init-sql: SET time_zone = '+00:00'
   jpa:
@@ -32,8 +32,7 @@ platform:
   public:
     base-url: ${PLATFORM_PUBLIC_BASE_URL:http://localhost:8080}
   identity:
-    enabled: ${IDENTITY_ENABLED:false}
-    mfa-encryption-key: ${IDENTITY_MFA_ENCRYPTION_KEY:}
+    enabled: ${IDENTITY_ENABLED:true}
   provisioning:
     enabled: ${PLATFORM_PROVISIONING_ENABLED:false}
   storefront:

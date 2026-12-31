@@ -36,7 +36,7 @@ public class TenantModuleService {
         Objects.requireNonNull(correlationId);
         List<?> rows = entityManager.createNativeQuery("""
                 SELECT registry.module_key, registry.contract_version, registry.status,
-                       tenant_module.enabled
+                       registry.description, tenant_module.enabled
                 FROM platform_module registry
                 LEFT JOIN tenant_module ON tenant_module.module_key = registry.module_key
                   AND tenant_module.tenant_id = ?
@@ -44,8 +44,9 @@ public class TenantModuleService {
                 """).setParameter(1, context.tenantId().toString()).getResultList();
         return rows.stream().map(value -> {
             Object[] row = (Object[]) value;
-            return new ModuleView((String) row[0], (String) row[1], (String) row[2],
-                    row[3] != null && (Boolean) row[3]);
+            Object enabled = row[4];
+            return new ModuleView((String) row[0], (String) row[1], (String) row[2], (String) row[3],
+                    enabled instanceof Boolean flag ? flag : enabled instanceof Number number && number.intValue() != 0);
         }).toList();
     }
 
@@ -60,9 +61,6 @@ public class TenantModuleService {
         }
         try {
             boolean changed = Boolean.TRUE.equals(transaction.execute(status -> {
-                if (!context.mfaVerified()) {
-                    return false;
-                }
                 entityManager.createNativeQuery("SELECT id FROM tenant WHERE id = ? FOR UPDATE")
                         .setParameter(1, context.tenantId().toString()).getSingleResult();
                 List<?> moduleRows = entityManager.createNativeQuery("""
@@ -139,5 +137,5 @@ public class TenantModuleService {
         private static final java.util.Set<String> CORE = java.util.Set.of("tenant", "identity", "audit", "settings");
     }
 
-    public record ModuleView(String key, String contractVersion, String status, boolean enabled) { }
+    public record ModuleView(String key, String contractVersion, String status, String description, boolean enabled) { }
 }

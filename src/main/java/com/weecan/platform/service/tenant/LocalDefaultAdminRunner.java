@@ -8,16 +8,14 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** Seeds a local-only tenant admin to make a fresh development database immediately usable. */
+/** Seeds the default tenant admin when missing so a fresh database is immediately usable. */
 @Component
-@Profile({"local", "dev"})
 @ConditionalOnProperty(name = "platform.dev.bootstrap-admin.enabled", havingValue = "true", matchIfMissing = true)
 final class LocalDefaultAdminRunner implements ApplicationRunner {
     static final UUID TENANT_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
@@ -67,6 +65,7 @@ final class LocalDefaultAdminRunner implements ApplicationRunner {
                         userId.toString(), userId.toString());
             } else {
                 userId = userIds.getFirst();
+                jdbc.update("UPDATE app_user SET enabled = TRUE WHERE id = ?", userId.toString());
             }
 
             jdbc.update("""
@@ -88,10 +87,10 @@ final class LocalDefaultAdminRunner implements ApplicationRunner {
                     INSERT IGNORE INTO role_permission (tenant_id, role_id, permission_key, scope)
                     SELECT ?, ?, permission_key, 'ALL' FROM platform_permission WHERE status = 'ACTIVE'
                     """, tenantKey, roleId);
+            // Only enable modules that have no tenant row yet; respect modules disabled by the admin.
             jdbc.update("""
-                    INSERT INTO tenant_module (tenant_id, module_key, enabled)
+                    INSERT IGNORE INTO tenant_module (tenant_id, module_key, enabled)
                     SELECT ?, module_key, TRUE FROM platform_module WHERE status = 'ACTIVE'
-                    ON DUPLICATE KEY UPDATE enabled = TRUE
                     """, tenantKey);
             storefrontSeed.seedIfEmpty(tenantKey);
 

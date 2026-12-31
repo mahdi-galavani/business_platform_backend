@@ -56,11 +56,6 @@ public class TenantBrandingService {
         Objects.requireNonNull(context);
         Objects.requireNonNull(correlationId);
         validate(update);
-        if (!context.mfaVerified()) {
-            transaction.executeWithoutResult(status -> securityAudit.appendAccessManagementDenied(
-                    context.tenantId(), context.actorId(), correlationId));
-            throw new org.springframework.security.access.AccessDeniedException("Operation denied");
-        }
         transaction.executeWithoutResult(status -> {
             if (!hasPermission(context, "tenant.profile.update")) {
                 throw new AccessDeniedException("Operation denied");
@@ -94,11 +89,6 @@ public class TenantBrandingService {
         if (update == null || update.themeJson() == null || update.themeJson().length() > 12000
                 || !color(update.primaryColor()) || !color(update.accentColor())) {
             throw new IllegalArgumentException("Invalid theme configuration");
-        }
-        if (!context.mfaVerified()) {
-            transaction.executeWithoutResult(status -> securityAudit.appendAccessManagementDenied(
-                    context.tenantId(), context.actorId(), correlationId));
-            throw new org.springframework.security.access.AccessDeniedException("Operation denied");
         }
         transaction.executeWithoutResult(status -> {
             if (!hasPermission(context, "tenant.profile.update")) {

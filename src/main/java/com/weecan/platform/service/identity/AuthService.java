@@ -95,7 +95,7 @@ public final class AuthService {
         Instant expires = Instant.now().plusSeconds(SESSION_SECONDS);
 
         transaction.executeWithoutResult(status -> jdbc.update(
-                "INSERT INTO auth_session (token_hash, tenant_id, user_id, expires_at, mfa_verified) VALUES (?, ?, ?, ?, FALSE)",
+                "INSERT INTO auth_session (token_hash, tenant_id, user_id, expires_at) VALUES (?, ?, ?, ?)",
                 tokenHash, tenantId.toString(), userId, Timestamp.from(expires)));
         return token;
     }
@@ -111,10 +111,10 @@ public final class AuthService {
 
         List<Object[]> rows = jdbc.query(
                 """
-                SELECT tenant_id, user_id, mfa_verified FROM auth_session
+                SELECT tenant_id, user_id FROM auth_session
                 WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > CURRENT_TIMESTAMP(6)
                 """,
-                (rs, rowNum) -> new Object[] { rs.getString("tenant_id"), rs.getString("user_id"), rs.getBoolean("mfa_verified") },
+                (rs, rowNum) -> new Object[] { rs.getString("tenant_id"), rs.getString("user_id") },
                 tokenHash);
 
         if (rows.size() != 1) {
@@ -124,7 +124,6 @@ public final class AuthService {
         Object[] row = rows.get(0);
         UUID tenantId = UUID.fromString((String) row[0]);
         UUID userId = UUID.fromString((String) row[1]);
-        boolean mfaVerified = (boolean) row[2];
 
         // Recheck tenant and membership on every request so suspended tenants or revoked members lose access immediately.
         Number memberCount = jdbc.queryForObject(
@@ -139,7 +138,7 @@ public final class AuthService {
             return null;
         }
 
-        return new TenantContext(tenantId, userId, mfaVerified);
+        return new TenantContext(tenantId, userId);
     }
 
     /** Returns the login name of an account, or null when it does not exist. */

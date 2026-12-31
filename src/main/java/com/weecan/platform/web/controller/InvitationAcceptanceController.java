@@ -33,9 +33,9 @@ public class InvitationAcceptanceController {
         } catch (IllegalArgumentException invalid) {
             correlation = UUID.randomUUID();
         }
-        invitations.accept(request.token(), request.password(), request.mfaCode(), correlation);
+        invitations.accept(request.token(), request.password(), correlation);
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 
-    public record AcceptanceRequest(String token, String password, String mfaCode) { }
+    public record AcceptanceRequest(String token, String password) { }
 }

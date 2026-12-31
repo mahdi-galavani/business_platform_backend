@@ -39,6 +39,15 @@ public class TenantAccessController {
     }
 
     @PreAuthorize("hasRole('tenant.access.manage')")
+    @GetMapping("/permissions")
+    public ResponseEntity<List<TenantAccessService.PermissionView>> permissions(
+            @AuthenticationPrincipal TenantContext context,
+            @RequestHeader(name = "X-Correlation-ID", required = false) String correlationId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(access.permissions(context, correlation(correlationId)));
+    }
+
+    @PreAuthorize("hasRole('tenant.access.manage')")
     @GetMapping("/roles")
     public ResponseEntity<List<TenantAccessService.RoleView>> roles(
             @AuthenticationPrincipal TenantContext context,
