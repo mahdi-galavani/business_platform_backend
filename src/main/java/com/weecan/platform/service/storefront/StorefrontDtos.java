@@ -18,7 +18,7 @@ public final class StorefrontDtos {
     public record Product(String id, String sku, String name, String category, String subtitle, String type,
                           long price, Long oldPrice, String rating, int reviews, String tag, boolean inStock,
                           int stockCount, String image, String visualTone, List<String> variants,
-                          List<ProductSpec> specs, List<String> benefits, String description) { }
+                          List<ProductSpec> specs, List<String> benefits, String description, List<String> gallery) { }
 
     public record Course(String id, String code, String title, String category, String level, String format,
                          int hours, int lessons, long price, Long oldPrice, String rating, int students,

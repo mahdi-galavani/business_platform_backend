@@ -3,6 +3,8 @@ package com.weecan.platform.web.controller;
 import com.weecan.platform.model.identity.TenantContext;
 import com.weecan.platform.service.storefront.StorefrontCatalogService;
 import com.weecan.platform.service.storefront.StorefrontException;
+import com.weecan.platform.service.storefront.StorefrontPhotos;
+import org.springframework.transaction.annotation.Transactional;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.util.List;
@@ -21,7 +23,10 @@ public class StorefrontInventoryController {
     private final JdbcTemplate jdbc;
     private final StorefrontCatalogService catalog;
 
-    public StorefrontInventoryController(JdbcTemplate jdbc, StorefrontCatalogService catalog) {
+    private final StorefrontPhotos photos;
+
+    public StorefrontInventoryController(JdbcTemplate jdbc, StorefrontCatalogService catalog, StorefrontPhotos photos) {
+        this.photos = photos;
         this.jdbc = jdbc;
         this.catalog = catalog;
     }
@@ -33,36 +38,91 @@ public class StorefrontInventoryController {
     }
 
     public record ProductInput(@NotBlank @Size(max=64) String sku, @NotBlank @Size(max=200) String name,
-            @NotBlank @Size(max=100) String category, @NotBlank @Size(max=500) String image,
+            UUID categoryId, @Size(max=5) List<String> gallery, @PositiveOrZero @Max(100000000) Integer initialStock,
             @Size(max=255) String subtitle, @Size(max=8000) String description,
             @NotNull @PositiveOrZero @Max(100000000000L) Long price, boolean active) {}
+
+    @GetMapping("/categories")
+    public List<Map<String,Object>> categories(@AuthenticationPrincipal TenantContext context) {
+        return jdbc.queryForList("SELECT id,name FROM catalog_category WHERE tenant_id=? ORDER BY name", tenant(context));
+    }
+
+    public record CategoryInput(@NotBlank @Size(max=200) String name) {}
+
+    @PutMapping("/categories/{id}")
+    @Transactional(transactionManager="transactionManager")
+    public void renameCategory(@AuthenticationPrincipal TenantContext context, @PathVariable UUID id,
+                               @Valid @RequestBody CategoryInput input) {
+        String tenant = tenant(context);
+        changed(jdbc.update("UPDATE catalog_category SET name=? WHERE tenant_id=? AND id=?",
+                input.name().strip(),tenant,id.toString()));
+        jdbc.update("UPDATE storefront_product SET category=? WHERE tenant_id=? AND category_id=?",
+                input.name().strip(),tenant,id.toString());
+    }
+
+    @DeleteMapping("/categories/{id}")
+    public void removeCategory(@AuthenticationPrincipal TenantContext context, @PathVariable UUID id) {
+        try {
+            changed(jdbc.update("DELETE FROM catalog_category WHERE tenant_id=? AND id=?", tenant(context),id.toString()));
+        } catch (org.springframework.dao.DataIntegrityViolationException inUse) {
+            throw StorefrontException.conflict("CATEGORY_IN_USE","ابتدا دسته کالاهای وابسته را تغییر دهید.");
+        }
+    }
+
+    private String category(String tenant, UUID id) {
+        if (id == null) return "";
+        return jdbc.queryForList("SELECT name FROM catalog_category WHERE tenant_id=? AND id=? FOR SHARE",
+                String.class, tenant, id.toString()).stream().findFirst()
+                .orElseThrow(() -> StorefrontException.badRequest("CATEGORY_MISSING", "دسته معتبر نیست."));
+    }
 
     @GetMapping("/products")
     public List<Map<String,Object>> products(@AuthenticationPrincipal TenantContext context) {
         return jdbc.queryForList("""
-                SELECT id, sku, name, category, image, subtitle, description, price, stock_count AS stockCount, active
-                FROM storefront_product WHERE tenant_id=? ORDER BY name
+                SELECT id,sku,name,category,category_id AS categoryId,image,CAST(gallery_json AS CHAR) AS galleryJson,
+                       subtitle,description,price,stock_count AS stockCount,active
+                FROM storefront_product WHERE tenant_id=? AND deleted_at IS NULL ORDER BY name
                 """, tenant(context));
     }
 
     @PostMapping("/products")
+    @Transactional(transactionManager="transactionManager")
     public void create(@AuthenticationPrincipal TenantContext context, @Valid @RequestBody ProductInput input) {
+        String tenant = tenant(context);
+        String id = UUID.randomUUID().toString();
+        int stock = input.initialStock() == null ? 0 : input.initialStock();
         jdbc.update("""
                 INSERT INTO storefront_product
-                (tenant_id,id,sku,name,category,image,subtitle,description,price,active,in_stock,variants_json,specs_json,benefits_json)
-                VALUES (?,?,?,?,?,?,?,?,?,?,FALSE,JSON_ARRAY(),JSON_ARRAY(),JSON_ARRAY())
-                """, tenant(context), UUID.randomUUID().toString(), input.sku().strip(), input.name(), input.category(),
-                input.image(), input.subtitle(), input.description(), input.price(), input.active());
+                (tenant_id,id,sku,name,category,category_id,subtitle,description,price,active,in_stock,stock_count,
+                 variants_json,specs_json,benefits_json)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,JSON_ARRAY(),JSON_ARRAY(),JSON_ARRAY())
+                """, tenant, id, input.sku().strip(), input.name(), category(tenant,input.categoryId()),
+                java.util.Objects.toString(input.categoryId(),null), input.subtitle(), input.description(),
+                input.price(), input.active(), stock > 0, stock);
+        photos.replace(tenant,id,input.gallery());
     }
 
     @PutMapping("/products/{id}")
+    @Transactional(transactionManager="transactionManager")
     public void edit(@AuthenticationPrincipal TenantContext context, @PathVariable String id,
                      @Valid @RequestBody ProductInput input) {
+        String tenant = tenant(context);
         changed(jdbc.update("""
-                UPDATE storefront_product SET sku=?,name=?,category=?,image=?,subtitle=?,description=?,price=?,
-                    old_price=NULL,active=? WHERE tenant_id=? AND id=?
-                """, input.sku().strip(), input.name(), input.category(), input.image(), input.subtitle(),
-                input.description(), input.price(), input.active(), tenant(context), id));
+                UPDATE storefront_product SET sku=?,name=?,category=?,category_id=?,subtitle=?,description=?,
+                    old_price=IF(old_price>=?,old_price,NULL),price=?,active=? WHERE tenant_id=? AND id=? AND deleted_at IS NULL
+                """, input.sku().strip(), input.name(), category(tenant,input.categoryId()),
+                java.util.Objects.toString(input.categoryId(),null), input.subtitle(), input.description(),
+                input.price(),input.price(),input.active(),tenant,id));
+        photos.replace(tenant,id,input.gallery());
+    }
+
+    /** Retire a listing without deleting order history or reusing its identity. */
+    @DeleteMapping("/products/{id}")
+    public void retire(@AuthenticationPrincipal TenantContext context, @PathVariable String id) {
+        changed(jdbc.update("""
+                UPDATE storefront_product SET active=FALSE,deleted_at=CURRENT_TIMESTAMP(6),sku=NULL,category_id=NULL
+                WHERE tenant_id=? AND id=? AND deleted_at IS NULL
+                """, tenant(context), id));
     }
 
     public record Stock(@NotNull @Min(-10000000) @Max(10000000) Integer delta) {}
@@ -73,7 +133,7 @@ public class StorefrontInventoryController {
                       @Valid @RequestBody Stock input) {
         changed(jdbc.update("""
                 UPDATE storefront_product SET in_stock=(stock_count+?>0), stock_count=stock_count+?
-                WHERE tenant_id=? AND id=? AND stock_count+? BETWEEN 0 AND 100000000
+                WHERE tenant_id=? AND id=? AND deleted_at IS NULL AND stock_count+? BETWEEN 0 AND 100000000
                 """, input.delta(), input.delta(), tenant(context), id, input.delta()));
     }
 
@@ -106,6 +166,22 @@ public class StorefrontInventoryController {
         changed(jdbc.update("""
                 UPDATE storefront_shipping_method SET title=?,eta_label=?,base_fee=?,active=? WHERE tenant_id=? AND id=?
                 """, input.title(), input.eta(), input.fee(), input.active(), tenant(context), id));
+    }
+
+    @DeleteMapping("/shipping/{id}")
+    public void removeShipping(@AuthenticationPrincipal TenantContext context, @PathVariable String id) {
+        changed(jdbc.update("DELETE FROM storefront_shipping_method WHERE tenant_id=? AND id=?",tenant(context),id));
+    }
+
+    @DeleteMapping("/payments/{id}")
+    public void removePayment(@AuthenticationPrincipal TenantContext context, @PathVariable String id) {
+        String tenant = tenant(context);
+        int removed = jdbc.update("""
+                DELETE FROM storefront_payment_method WHERE tenant_id=? AND id=? AND code IN ('cod','card_to_card')
+                AND NOT EXISTS (SELECT 1 FROM storefront_order WHERE tenant_id=? AND payment_method_id=?
+                                AND status IN ('PENDING_PAYMENT','AWAITING_VERIFICATION'))
+                """,tenant,id,tenant,id);
+        if (removed != 1) throw StorefrontException.conflict("PAYMENT_IN_USE","روش موجود نیست یا پرداخت در انتظار دارد.");
     }
 
     public record Payment(@NotNull @Pattern(regexp="cod|card_to_card") String code,

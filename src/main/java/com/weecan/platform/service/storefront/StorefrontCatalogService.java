@@ -110,7 +110,7 @@ public class StorefrontCatalogService {
         requireModule(tenantId, MODULE_COMMERCE);
         StringBuilder sql = new StringBuilder("""
                 SELECT id, sku, name, category, subtitle, type, price, old_price, rating, reviews_count, tag,
-                       in_stock, stock_count, image, visual_tone, variants_json, specs_json, benefits_json, description
+                       in_stock, stock_count, image, visual_tone, variants_json, specs_json, benefits_json, description, gallery_json
                 FROM storefront_product WHERE tenant_id = ? AND active = TRUE
                 """);
         List<Object> args = new ArrayList<>();
@@ -143,7 +143,7 @@ public class StorefrontCatalogService {
         if (productId == null || productId.isBlank() || productId.length() > 64) throw productNotFound();
         List<Product> rows = jdbc.query("""
                 SELECT id, sku, name, category, subtitle, type, price, old_price, rating, reviews_count, tag,
-                       in_stock, stock_count, image, visual_tone, variants_json, specs_json, benefits_json, description
+                       in_stock, stock_count, image, visual_tone, variants_json, specs_json, benefits_json, description, gallery_json
                 FROM storefront_product WHERE tenant_id = ? AND id = ? AND active = TRUE
                 """, (rs, row) -> mapProduct(rs), tenantId, productId);
         if (rows.isEmpty()) throw productNotFound();
@@ -313,7 +313,8 @@ public class StorefrontCatalogService {
                 rs.getString("subtitle"), rs.getString("type"), rs.getLong("price"), nullableLong(rs, "old_price"),
                 java.util.Objects.toString(rs.getString("rating"), ""), rs.getInt("reviews_count"), rs.getString("tag"), rs.getBoolean("in_stock"),
                 rs.getInt("stock_count"), rs.getString("image"), rs.getString("visual_tone"), variants, specs,
-                benefits, rs.getString("description"));
+                benefits, rs.getString("description"),
+                readList(rs.getString("gallery_json"), new TypeReference<List<String>>() { }));
     }
 
     private ProductReview mapReview(ResultSet rs) throws SQLException {
