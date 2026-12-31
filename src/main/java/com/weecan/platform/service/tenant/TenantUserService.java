@@ -21,6 +21,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -45,7 +46,7 @@ public class TenantUserService {
     private final TransactionTemplate transaction;
 
     public TenantUserService(JpaQueries queries, AuditWriter audit, AuthService authService,
-            PlatformTransactionManager manager) {
+            @Qualifier("transactionManager") PlatformTransactionManager manager) {
         this.queries = queries;
         this.audit = audit;
         this.authService = authService;

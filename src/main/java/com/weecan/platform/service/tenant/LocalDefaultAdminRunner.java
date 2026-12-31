@@ -87,6 +87,20 @@ final class LocalDefaultAdminRunner implements ApplicationRunner {
                     INSERT IGNORE INTO role_permission (tenant_id, role_id, permission_key, scope)
                     SELECT ?, ?, permission_key, 'ALL' FROM platform_permission WHERE status = 'ACTIVE'
                     """, tenantKey, roleId);
+            jdbc.update("""
+                    INSERT INTO tenant_role (tenant_id, id, role_key)
+                    SELECT ?, UUID(), 'customer' WHERE NOT EXISTS (
+                        SELECT 1 FROM tenant_role WHERE tenant_id = ? AND role_key = 'customer')
+                    """, tenantKey, tenantKey);
+            jdbc.update("""
+                    INSERT IGNORE INTO role_permission (tenant_id, role_id, permission_key, scope)
+                    SELECT role_row.tenant_id, role_row.id, permission.permission_key, 'ALL'
+                    FROM tenant_role role_row
+                    JOIN platform_permission permission
+                      ON permission.permission_key IN ('identity.profile.read', 'identity.profile.update')
+                     AND permission.status = 'ACTIVE'
+                    WHERE role_row.tenant_id = ? AND role_row.role_key = 'customer'
+                    """, tenantKey);
             // Only enable modules that have no tenant row yet; respect modules disabled by the admin.
             jdbc.update("""
                     INSERT IGNORE INTO tenant_module (tenant_id, module_key, enabled)

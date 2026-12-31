@@ -2,6 +2,7 @@ package com.weecan.platform.config;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.AfterEach;
@@ -15,6 +16,7 @@ import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfig
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.support.AnnotationConfigWebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
@@ -51,6 +53,11 @@ class SecurityConfigurationTest {
         mockMvc.perform(get("/robots.txt")).andExpect(status().isOk());
     }
 
+    @Test
+    void allowsAnonymousCustomerRegistration() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/register")).andExpect(status().isOk());
+    }
+
     @Configuration(proxyBeanMethods = false)
     @EnableWebMvc
     @Import(SecurityConfiguration.class)
@@ -73,5 +80,8 @@ class SecurityConfigurationTest {
 
         @GetMapping("/robots.txt")
         String robots() { return "User-agent: *"; }
+
+        @PostMapping("/api/v1/auth/register")
+        String registerProbe() { return "registered"; }
     }
 }

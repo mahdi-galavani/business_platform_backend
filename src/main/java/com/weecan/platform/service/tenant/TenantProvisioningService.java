@@ -40,6 +40,7 @@ public final class TenantProvisioningService {
         UUID tenantId = UuidCreator.getTimeOrderedEpoch();
         UUID userId = UuidCreator.getTimeOrderedEpoch();
         UUID roleId = UuidCreator.getTimeOrderedEpoch();
+        UUID customerRoleId = UuidCreator.getTimeOrderedEpoch();
         String passwordHash = PASSWORD_ENCODER.encode(request.initialAdminPassword());
         transaction.executeWithoutResult(status -> {
             update("INSERT INTO tenant (id, name, status) VALUES (?, ?, 'ACTIVE')",
@@ -63,6 +64,14 @@ public final class TenantProvisioningService {
                     INSERT INTO role_permission (tenant_id, role_id, permission_key, scope)
                     SELECT ?, ?, permission_key, 'ALL' FROM platform_permission WHERE status = 'ACTIVE'
                     """, tenantId.toString(), roleId.toString());
+            update("INSERT INTO tenant_role (tenant_id, id, role_key) VALUES (?, ?, 'customer')",
+                    tenantId.toString(), customerRoleId.toString());
+            update("""
+                    INSERT INTO role_permission (tenant_id, role_id, permission_key, scope)
+                    SELECT ?, ?, permission_key, 'ALL' FROM platform_permission
+                    WHERE status = 'ACTIVE'
+                      AND permission_key IN ('identity.profile.read', 'identity.profile.update')
+                    """, tenantId.toString(), customerRoleId.toString());
             update("""
                     INSERT INTO tenant_module (tenant_id, module_key, enabled)
                     SELECT ?, module_key, TRUE FROM platform_module WHERE status = 'ACTIVE'
