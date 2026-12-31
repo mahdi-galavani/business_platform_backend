@@ -2,12 +2,14 @@ package com.weecan.platform.service.tenant;
 
 import com.weecan.platform.model.audit.AuditEvent;
 import com.weecan.platform.service.audit.AuditWriter;
+import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Component;
@@ -26,14 +28,12 @@ final class LocalDefaultAdminRunner implements ApplicationRunner {
     private final JdbcTemplate jdbc;
     private final AuditWriter audit;
     private final TransactionTemplate transaction;
-    private final com.weecan.platform.service.storefront.StorefrontSeedService storefrontSeed;
 
-    LocalDefaultAdminRunner(JdbcTemplate jdbc, AuditWriter audit, PlatformTransactionManager manager,
-            com.weecan.platform.service.storefront.StorefrontSeedService storefrontSeed) {
+    LocalDefaultAdminRunner(JdbcTemplate jdbc, AuditWriter audit,
+                            @Qualifier("transactionManager") PlatformTransactionManager manager) {
         this.jdbc = jdbc;
         this.audit = audit;
         this.transaction = new TransactionTemplate(manager);
-        this.storefrontSeed = storefrontSeed;
     }
 
     @Override
@@ -83,10 +83,7 @@ final class LocalDefaultAdminRunner implements ApplicationRunner {
             jdbc.update("""
                     INSERT IGNORE INTO membership_role (tenant_id, user_id, role_id) VALUES (?, ?, ?)
                     """, tenantKey, userId.toString(), roleId);
-            jdbc.update("""
-                    INSERT IGNORE INTO role_permission (tenant_id, role_id, permission_key, scope)
-                    SELECT ?, ?, permission_key, 'ALL' FROM platform_permission WHERE status = 'ACTIVE'
-                    """, tenantKey, roleId);
+            restoreLocalAdminPermissions(tenantKey, roleId);
             jdbc.update("""
                     INSERT INTO tenant_role (tenant_id, id, role_key)
                     SELECT ?, UUID(), 'customer' WHERE NOT EXISTS (
@@ -106,7 +103,7 @@ final class LocalDefaultAdminRunner implements ApplicationRunner {
                     INSERT IGNORE INTO tenant_module (tenant_id, module_key, enabled)
                     SELECT ?, module_key, TRUE FROM platform_module WHERE status = 'ACTIVE'
                     """, tenantKey);
-            storefrontSeed.seedIfEmpty(tenantKey);
+            verifyLocalAdmin(tenantKey, userId, roleId);
 
             if (newTenant) {
                 audit.append(new AuditEvent(TENANT_ID, null, AuditEvent.Action.TENANT_CREATED,
@@ -115,5 +112,68 @@ final class LocalDefaultAdminRunner implements ApplicationRunner {
         });
         log.warn("Local admin bootstrap synchronized. Change/remove admin/admin before exposing this local profile.");
         log.info("Local default tenant ID: {}", TENANT_ID);
+    }
+
+    /** Restores missing built-in definitions without reactivating suspended permissions. */
+    private void restoreLocalAdminPermissions(String tenantKey, String roleId) {
+        jdbc.update("""
+                INSERT INTO platform_permission (permission_key, module_key, description, status) VALUES
+                ('academy.manage', 'academy', 'Manage academy records', 'ACTIVE'),
+                ('academy.read', 'academy', 'Read academy records', 'ACTIVE'),
+                ('cms.page.manage', 'cms', 'Manage and publish tenant website pages', 'ACTIVE'),
+                ('cms.page.read', 'cms', 'Read tenant website pages', 'ACTIVE'),
+                ('commerce.manage', 'commerce', 'Manage catalog and orders', 'ACTIVE'),
+                ('commerce.read', 'commerce', 'Read catalog and orders', 'ACTIVE'),
+                ('crm.manage', 'crm', 'Manage CRM records', 'ACTIVE'),
+                ('crm.read', 'crm', 'Read CRM records', 'ACTIVE'),
+                ('data-import.manage', 'data-import', 'Stage and commit imports', 'ACTIVE'),
+                ('data-import.read', 'data-import', 'Read import previews and results', 'ACTIVE'),
+                ('finance.manage', 'finance', 'Manage financial records', 'ACTIVE'),
+                ('finance.read', 'finance', 'Read financial records', 'ACTIVE'),
+                ('identity.profile.read', 'identity', 'Read user profile', 'ACTIVE'),
+                ('identity.profile.update', 'identity', 'Update user profile', 'ACTIVE'),
+                ('inventory.manage', 'inventory', 'Manage inventory', 'ACTIVE'),
+                ('inventory.read', 'inventory', 'Read inventory', 'ACTIVE'),
+                ('lms.manage', 'lms', 'Manage learning records', 'ACTIVE'),
+                ('lms.read', 'lms', 'Read learning records', 'ACTIVE'),
+                ('notifications.manage', 'notifications', 'Manage notification records', 'ACTIVE'),
+                ('notifications.read', 'notifications', 'Read notification records', 'ACTIVE'),
+                ('purchasing.manage', 'purchasing', 'Manage purchasing records', 'ACTIVE'),
+                ('purchasing.read', 'purchasing', 'Read purchasing records', 'ACTIVE'),
+                ('reporting.read', 'reporting', 'Read business reports', 'ACTIVE'),
+                ('settings.read', 'settings', 'Read tenant settings', 'ACTIVE'),
+                ('tenant.access.manage', 'tenant', 'Create tenant roles and assign them to members', 'ACTIVE'),
+                ('tenant.module.manage', 'tenant', 'Enable and disable tenant modules', 'ACTIVE'),
+                ('tenant.module.read', 'tenant', 'Read tenant module configuration', 'ACTIVE'),
+                ('tenant.profile.read', 'tenant', 'Read tenant profile and branding', 'ACTIVE'),
+                ('tenant.profile.update', 'tenant', 'Update tenant profile and branding', 'ACTIVE')
+                ON DUPLICATE KEY UPDATE permission_key = platform_permission.permission_key
+                """);
+        jdbc.update("""
+                INSERT INTO role_permission (tenant_id, role_id, permission_key, scope)
+                SELECT ?, ?, permission_key, 'ALL' FROM platform_permission WHERE status = 'ACTIVE'
+                ON DUPLICATE KEY UPDATE scope = role_permission.scope
+                """, tenantKey, roleId);
+    }
+
+    /** Check actual membership and module availability, not just the existence of grants. */
+    private void verifyLocalAdmin(String tenantKey, UUID userId, String roleId) {
+        Set<String> expected = new java.util.TreeSet<>(jdbc.queryForList(
+                "SELECT permission_key FROM platform_permission WHERE status='ACTIVE'", String.class));
+        var effective = jdbc.queryForList("""
+                SELECT p.permission_key FROM platform_permission p
+                JOIN platform_module m ON m.module_key=p.module_key AND m.status='ACTIVE'
+                JOIN tenant_module tm ON tm.module_key=m.module_key AND tm.tenant_id=? AND tm.enabled=TRUE
+                JOIN tenant t ON t.id=tm.tenant_id AND t.status='ACTIVE'
+                JOIN role_permission rp ON rp.tenant_id=t.id AND rp.permission_key=p.permission_key AND rp.scope='ALL'
+                JOIN membership_role mr ON mr.tenant_id=t.id AND mr.role_id=rp.role_id
+                JOIN tenant_membership member_row ON member_row.tenant_id=t.id AND member_row.user_id=mr.user_id
+                JOIN app_user actor ON actor.id=mr.user_id AND actor.enabled=TRUE
+                WHERE p.status='ACTIVE' AND mr.user_id=? AND mr.role_id=?
+                  AND member_row.active=TRUE AND member_row.removed_at IS NULL
+                """, String.class, tenantKey, userId.toString(), roleId);
+        log.info("Local tenant_admin effective permissions: {}/{}", effective.size(), expected.size());
+        expected.removeAll(effective);
+        if (!expected.isEmpty()) log.warn("Unavailable local tenant_admin permissions: {}", expected);
     }
 }

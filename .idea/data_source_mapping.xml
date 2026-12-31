@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project version="4">
   <component name="DataSourcePerFileMappings">
-    <file url="file://$PROJECT_DIR$/src/main/java/com/weecan/platform/service/storefront/StorefrontSeedService.java" value="2241ea3c-1305-4ede-a48f-4ca8e264a4ea" />
+    <file url="file://$PROJECT_DIR$/src/main/java/com/weecan/platform/web/controller/StorefrontInventoryController.java" value="2241ea3c-1305-4ede-a48f-4ca8e264a4ea" />
   </component>
 </project>

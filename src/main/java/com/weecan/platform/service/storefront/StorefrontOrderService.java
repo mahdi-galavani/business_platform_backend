@@ -84,7 +84,7 @@ public class StorefrontOrderService {
     private final StorefrontPaymentGateway gateway;
     private final SecureRandom random = new SecureRandom();
 
-    public StorefrontOrderService(JdbcTemplate jdbc, ObjectMapper json, PlatformTransactionManager manager,
+    public StorefrontOrderService(JdbcTemplate jdbc, ObjectMapper json, @org.springframework.beans.factory.annotation.Qualifier("transactionManager") PlatformTransactionManager manager,
             StorefrontCatalogService catalog, StorefrontPaymentGateway gateway) {
         this.jdbc = jdbc;
         this.json = json;
@@ -771,7 +771,8 @@ public class StorefrontOrderService {
                 SELECT id, code, title, active FROM storefront_payment_method WHERE tenant_id = ? AND id = ?
                 """, (rs, row) -> new PaymentMethodRow(rs.getString("id"), rs.getString("code"),
                 rs.getString("title"), rs.getBoolean("active")), tenant, id.strip());
-        if (rows.isEmpty() || !rows.getFirst().active()) throw paymentUnavailable();
+        if (rows.isEmpty() || !rows.getFirst().active()
+                || !java.util.Set.of("cod", "card_to_card").contains(rows.getFirst().code())) throw paymentUnavailable();
         return rows.getFirst();
     }
 

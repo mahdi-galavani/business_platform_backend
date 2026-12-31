@@ -57,6 +57,26 @@ public class AcademyController {
     }
 
     @PreAuthorize("hasRole('academy.manage')")
+    @PostMapping("/classes/{classId}/publication")
+    public void publish(@AuthenticationPrincipal TenantContext context, @PathVariable UUID classId,
+                        @RequestBody AcademyService.Publication input) {
+        academy.publish(context, classId, input);
+    }
+
+    @PreAuthorize("hasRole('academy.manage')")
+    @GetMapping("/applications")
+    public List<Map<String,Object>> applications(@AuthenticationPrincipal TenantContext context) {
+        return academy.applications(context, false);
+    }
+
+    @PreAuthorize("hasRole('academy.manage')")
+    @PostMapping("/applications/{id}/decision")
+    public void decide(@AuthenticationPrincipal TenantContext context, @PathVariable UUID id,
+                       @RequestBody Map<String,String> input) {
+        academy.decide(context, id, input.get("decision"), input.get("reference"));
+    }
+
+    @PreAuthorize("hasRole('academy.manage')")
     @PostMapping("/people")
     public ResponseEntity<Map<String, UUID>> createPerson(@AuthenticationPrincipal TenantContext context,
             @RequestBody AcademyService.PersonInput input, @RequestHeader(name="X-Correlation-ID", required=false) String correlation) {

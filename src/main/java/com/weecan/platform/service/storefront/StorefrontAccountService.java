@@ -21,7 +21,7 @@ public class StorefrontAccountService {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transaction;
 
-    public StorefrontAccountService(JdbcTemplate jdbc, PlatformTransactionManager manager) {
+    public StorefrontAccountService(JdbcTemplate jdbc, @org.springframework.beans.factory.annotation.Qualifier("transactionManager") PlatformTransactionManager manager) {
         this.jdbc = jdbc;
         this.transaction = new TransactionTemplate(manager);
     }

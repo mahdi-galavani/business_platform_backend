@@ -66,7 +66,7 @@ public class TenantAccessService {
     public UUID createRole(TenantContext context, String roleKey, List<String> permissionKeys, UUID correlationId) {
         Objects.requireNonNull(context);
         Objects.requireNonNull(correlationId);
-        if (roleKey == null || !roleKey.matches("[a-z][a-z0-9_-]{1,99}") || "tenant_admin".equals(roleKey)) {
+        if (roleKey == null || !roleKey.matches("[a-z][a-z0-9_-]{1,99}") || java.util.Set.of("tenant_admin", "customer").contains(roleKey)) {
             throw new IllegalArgumentException("Invalid or reserved role key");
         }
         UUID roleId = com.github.f4b6a3.uuid.UuidCreator.getTimeOrderedEpoch();
@@ -119,10 +119,10 @@ public class TenantAccessService {
             if (target != 1 || role != 1) {
                 throw new IllegalArgumentException("Member or role not found");
             }
-            if (!assigned && "tenant_admin".equals(queries.scalar(
+            if ("tenant_admin".equals(queries.scalar(
                     "SELECT role_key FROM tenant_role WHERE tenant_id = ? AND id = ?",
                     context.tenantId().toString(), roleId.toString()))) {
-                throw new IllegalArgumentException("Initial administrator role cannot be revoked through this API");
+                throw new IllegalArgumentException("Initial administrator role cannot be reassigned or revoked through this API");
             }
             int rows = assigned
                     ? queries.update("INSERT IGNORE INTO membership_role (tenant_id, user_id, role_id) VALUES (?, ?, ?)",
@@ -157,7 +157,7 @@ public class TenantAccessService {
             var roleRows = queries.list("SELECT role_key FROM tenant_role WHERE tenant_id = ? AND id = ?",
                     row -> (String) row[0], context.tenantId().toString(), roleId.toString());
             String roleKey = roleRows.stream().findFirst().orElseThrow(() -> new IllegalArgumentException("Role not found"));
-            if ("tenant_admin".equals(roleKey)) {
+            if (java.util.Set.of("tenant_admin", "customer").contains(roleKey)) {
                 throw new IllegalArgumentException("Initial administrator role cannot be changed through this API");
             }
             long selfAssigned = queries.count("""
@@ -197,7 +197,7 @@ public class TenantAccessService {
             var roleRows = queries.list("SELECT role_key FROM tenant_role WHERE tenant_id = ? AND id = ?",
                     row -> (String) row[0], context.tenantId().toString(), roleId.toString());
             String roleKey = roleRows.stream().findFirst().orElseThrow(() -> new IllegalArgumentException("Role not found"));
-            if ("tenant_admin".equals(roleKey)) {
+            if (java.util.Set.of("tenant_admin", "customer").contains(roleKey)) {
                 throw new IllegalArgumentException("Initial administrator role cannot be deleted");
             }
             long assignments = queries.count("SELECT COUNT(*) FROM membership_role WHERE tenant_id = ? AND role_id = ?",

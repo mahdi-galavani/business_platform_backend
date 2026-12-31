@@ -35,6 +35,3 @@ platform:
     enabled: ${IDENTITY_ENABLED:true}
   provisioning:
     enabled: ${PLATFORM_PROVISIONING_ENABLED:false}
-  storefront:
-    simulated-payments: ${STOREFRONT_SIMULATED_PAYMENTS:false}
-    gateway-url: ${STOREFRONT_GATEWAY_URL:https://simulated.shaparak.local/pay}

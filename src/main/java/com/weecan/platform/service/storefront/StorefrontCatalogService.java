@@ -213,30 +213,41 @@ public class StorefrontCatalogService {
 
     // ------------------------------------------------------------------ academy / editorial
 
+    /** One public card per published class; class fees are frozen at creation and displayed in toman. */
     public List<Course> courses(String slug) {
-        String tenantId = publicTenantId(slug);
-        requireModule(tenantId, MODULE_ACADEMY);
-        return jdbc.query("""
-                SELECT id, code, title, category, level, format, hours, lessons, price, old_price, rating,
-                       students, instructor, instructor_role, tag, image, cover_tone, next_cohort, summary,
-                       syllabus_json
-                FROM storefront_course WHERE tenant_id = ? AND active = TRUE
-                ORDER BY sort_order, id LIMIT 500
-                """, (rs, row) -> mapCourse(rs), tenantId);
+        return offerings(slug, null);
     }
 
     public Course course(String slug, String courseId) {
-        String tenantId = publicTenantId(slug);
-        requireModule(tenantId, MODULE_ACADEMY);
-        if (courseId == null || courseId.isBlank() || courseId.length() > 64) throw courseNotFound();
-        List<Course> rows = jdbc.query("""
-                SELECT id, code, title, category, level, format, hours, lessons, price, old_price, rating,
-                       students, instructor, instructor_role, tag, image, cover_tone, next_cohort, summary,
-                       syllabus_json
-                FROM storefront_course WHERE tenant_id = ? AND id = ? AND active = TRUE
-                """, (rs, row) -> mapCourse(rs), tenantId, courseId);
-        if (rows.isEmpty()) throw courseNotFound();
-        return rows.getFirst();
+        return offerings(slug, courseId).stream().findFirst().orElseThrow(() -> courseNotFound());
+    }
+
+    private List<Course> offerings(String slug, String id) {
+        String tenant = publicTenantId(slug);
+        requireModule(tenant, MODULE_ACADEMY);
+        return jdbc.query("""
+                SELECT c.id,co.title,c.public_category,co.level_name,c.public_format,c.public_image,
+                       IF(c.currency='IRR',c.tuition/10,c.tuition) AS price,p.display_name,t.starts_on,co.syllabus,
+                       (SELECT COUNT(*) FROM academy_enrollment e WHERE e.tenant_id=c.tenant_id AND e.class_id=c.id
+                           AND e.status IN ('ENROLLED','COMPLETED')) AS students,
+                       (SELECT COUNT(*) FROM academy_session s WHERE s.tenant_id=c.tenant_id AND s.class_id=c.id
+                           AND s.status='SCHEDULED') AS lessons,
+                       (SELECT SUM(TIMESTAMPDIFF(MINUTE,s.starts_at,s.ends_at)) FROM academy_session s
+                           WHERE s.tenant_id=c.tenant_id AND s.class_id=c.id AND s.status='SCHEDULED') AS minutes
+                FROM academy_class c JOIN academy_course co ON co.tenant_id=c.tenant_id AND co.id=c.course_id
+                JOIN academy_term t ON t.tenant_id=c.tenant_id AND t.id=c.term_id
+                JOIN academy_person p ON p.tenant_id=c.tenant_id AND p.id=c.instructor_id
+                WHERE c.tenant_id=? AND c.published=TRUE AND c.status='OPEN' AND t.ends_on>=CURRENT_DATE
+                    AND (? IS NULL OR c.id=?) ORDER BY t.starts_on,co.title,c.id
+                """, (rs,index) -> {
+            String key = rs.getString("id");
+            String syllabus = java.util.Objects.toString(rs.getString("syllabus"), "");
+            return new Course(key, key.substring(0,8), rs.getString("title"), rs.getString("public_category"),
+                    rs.getString("level_name"), rs.getString("public_format"), rs.getInt("minutes")/60,
+                    rs.getInt("lessons"), rs.getLong("price"), null, "", rs.getInt("students"),
+                    rs.getString("display_name"), "", null, rs.getString("public_image"), "espresso",
+                    rs.getString("starts_on"), syllabus, syllabus.lines().skip(1).toList());
+        }, tenant, id, id);
     }
 
     public List<Article> articles(String slug) {
@@ -275,7 +286,7 @@ public class StorefrontCatalogService {
     public List<PaymentMethod> paymentMethods(String tenantId) {
         return jdbc.query("""
                 SELECT id, code, title, description, badge, bank_details_json
-                FROM storefront_payment_method WHERE tenant_id = ? AND active = TRUE
+                FROM storefront_payment_method WHERE tenant_id = ? AND active = TRUE AND code IN ('cod','card_to_card')
                 ORDER BY sort_order, id
                 """, (rs, row) -> {
             String bankJson = rs.getString("bank_details_json");
@@ -300,19 +311,9 @@ public class StorefrontCatalogService {
         List<String> benefits = readList(rs.getString("benefits_json"), new TypeReference<List<String>>() { });
         return new Product(rs.getString("id"), rs.getString("sku"), rs.getString("name"), rs.getString("category"),
                 rs.getString("subtitle"), rs.getString("type"), rs.getLong("price"), nullableLong(rs, "old_price"),
-                rs.getString("rating"), rs.getInt("reviews_count"), rs.getString("tag"), rs.getBoolean("in_stock"),
+                java.util.Objects.toString(rs.getString("rating"), ""), rs.getInt("reviews_count"), rs.getString("tag"), rs.getBoolean("in_stock"),
                 rs.getInt("stock_count"), rs.getString("image"), rs.getString("visual_tone"), variants, specs,
                 benefits, rs.getString("description"));
-    }
-
-    private Course mapCourse(ResultSet rs) throws SQLException {
-        List<String> syllabus = readList(rs.getString("syllabus_json"), new TypeReference<List<String>>() { });
-        return new Course(rs.getString("id"), rs.getString("code"), rs.getString("title"), rs.getString("category"),
-                rs.getString("level"), rs.getString("format"), rs.getInt("hours"), rs.getInt("lessons"),
-                rs.getLong("price"), nullableLong(rs, "old_price"), rs.getString("rating"), rs.getInt("students"),
-                rs.getString("instructor"), rs.getString("instructor_role"), rs.getString("tag"),
-                rs.getString("image"), rs.getString("cover_tone"), rs.getString("next_cohort"),
-                rs.getString("summary"), syllabus);
     }
 
     private ProductReview mapReview(ResultSet rs) throws SQLException {

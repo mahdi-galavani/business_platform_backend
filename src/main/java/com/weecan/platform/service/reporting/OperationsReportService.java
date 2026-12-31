@@ -31,9 +31,17 @@ public class OperationsReportService {
         result.put("from", from); result.put("to", to); result.put("timeZone", "UTC");
         result.put("sales", rows("""
                 SELECT status, currency, COUNT(*) AS total_count, SUM(total) AS total_amount
-                FROM commerce_order WHERE tenant_id = ? AND created_at >= ? AND created_at < ?
+                FROM (
+                    SELECT CONVERT(status USING utf8mb4) COLLATE utf8mb4_bin AS status,
+                           CONVERT(currency USING utf8mb4) COLLATE utf8mb4_bin AS currency,total
+                    FROM commerce_order WHERE tenant_id = ? AND created_at >= ? AND created_at < ?
+                    UNION ALL
+                    SELECT CONVERT(status USING utf8mb4) COLLATE utf8mb4_bin,
+                           CONVERT(currency USING utf8mb4) COLLATE utf8mb4_bin,total
+                    FROM storefront_order WHERE tenant_id = ? AND created_at >= ? AND created_at < ?
+                ) sales
                 GROUP BY status, currency
-                """, "status currency count amount", t, start, end));
+                """, "status currency count amount", t, start, end, t, start, end));
         result.put("purchases", rows("""
                 SELECT status, COUNT(*) AS total_count FROM purchase_order
                 WHERE tenant_id = ? AND created_at >= ? AND created_at < ? GROUP BY status

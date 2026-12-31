@@ -17,6 +17,8 @@ import com.weecan.platform.service.storefront.StorefrontDtos.ReturnInput;
 import com.weecan.platform.service.storefront.StorefrontDtos.ReturnResult;
 import com.weecan.platform.service.storefront.StorefrontDtos.SavedAddress;
 import com.weecan.platform.service.storefront.StorefrontOrderService;
+import com.weecan.platform.service.storefront.StorefrontCatalogService;
+import com.weecan.platform.service.storefront.StorefrontDtos;
 import java.util.List;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
@@ -42,7 +44,24 @@ public class StorefrontPortalController {
     private final StorefrontOrderService orders;
     private final StorefrontAccountService account;
 
-    public StorefrontPortalController(StorefrontOrderService orders, StorefrontAccountService account) {
+    private final StorefrontCatalogService catalog;
+
+    @GetMapping("/shipping/methods")
+    public List<StorefrontDtos.ShippingMethod> shipping(@AuthenticationPrincipal TenantContext context) {
+        String tenant = context.tenantId().toString();
+        catalog.requireModule(tenant, "commerce");
+        return catalog.shippingMethods(tenant);
+    }
+
+    @GetMapping("/payments/methods")
+    public List<StorefrontDtos.PaymentMethod> payments(@AuthenticationPrincipal TenantContext context) {
+        String tenant = context.tenantId().toString();
+        catalog.requireModule(tenant, "commerce");
+        return catalog.paymentMethods(tenant);
+    }
+
+    public StorefrontPortalController(StorefrontOrderService orders, StorefrontAccountService account, StorefrontCatalogService catalog) {
+        this.catalog = catalog;
         this.orders = orders;
         this.account = account;
     }

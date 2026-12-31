@@ -214,15 +214,92 @@ public class AcademyService {
         return enrollLocked(context, classId, studentId, discount, courseClass, correlation);
     }
 
-    /** Self-service enrollment is limited to free classes and the authenticated member's own student profile. */
-    public UUID customerEnroll(TenantContext context, UUID classId, UUID correlation) {
+    public record Publication(String category, String format, String image, boolean published) {}
+
+    /** Publish one offering, never a draft course or a price in an unsupported currency. */
+    public void publish(TenantContext context, UUID classId, Publication input) {
+        write(context);
         String tenant = tenant(context);
-        if (count("SELECT COUNT(*) FROM tenant_module WHERE tenant_id = ? AND module_key = 'academy' AND enabled = TRUE", tenant) == 0)
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        ClassRow courseClass = openClass(tenant, classId);
-        if (courseClass.tuition().signum() > 0) throw conflict("Online payment is not available for paid courses");
-        if (count("SELECT COUNT(*) FROM academy_waitlist WHERE tenant_id = ? AND class_id = ? AND status = 'WAITING'",
-                tenant, classId.toString()) > 0) throw conflict("This class has a waitlist");
+        ClassRow offering = openClass(tenant, classId);
+        if (input.category() == null || input.category().isBlank() || input.category().length() > 100
+                || input.format() == null || !Set.of("آنلاین", "حضوری", "ترکیبی").contains(input.format())
+                || input.image() == null || input.image().isBlank() || input.image().length() > 500) throw invalid();
+        BigDecimal amount = offering.tuition();
+        if ("IRR".equals(offering.currency())) amount = amount.movePointLeft(1);
+        if (!Set.of("IRR","IRT").contains(offering.currency()) || amount.stripTrailingZeros().scale() > 0
+                || amount.compareTo(BigDecimal.valueOf(9007199254740991L)) > 0) throw invalid();
+        db.update("""
+                UPDATE academy_class SET public_category=?,public_format=?,public_image=?,published=?
+                WHERE tenant_id=? AND id=?
+                """, input.category(), input.format(), input.image(), input.published(), tenant, classId.toString());
+    }
+
+    /** A paid application grants no seat or learning access before staff verify payment. */
+    public UUID apply(TenantContext context, UUID classId) {
+        String tenant = tenant(context);
+        ClassRow offering = publicClass(tenant, classId);
+        if (offering.tuition().signum() <= 0) throw invalid();
+        UUID student = customerStudent(context);
+        checkEligibility(tenant, classId, student, offering);
+        UUID request = id();
+        db.update("""
+                INSERT INTO academy_application (tenant_id,id,class_id,student_id,status)
+                VALUES (?,?,?,?,'PENDING')
+                """,tenant,request.toString(),classId.toString(),student.toString());
+        return request;
+    }
+
+    /** Resolve the locked request and create the actual enrollment in the same transaction. */
+    public void decide(TenantContext context, UUID request, String decision, String reference) {
+        write(context);
+        String tenant = tenant(context);
+        Object[] row = requireRow("""
+                SELECT class_id,student_id FROM academy_application WHERE tenant_id=? AND id=? AND status='PENDING' FOR UPDATE
+                """,tenant,request.toString());
+        if ("APPROVED".equals(decision)) {
+            if (reference == null || reference.isBlank() || reference.length() > 120) throw invalid();
+            publicClass(tenant, UUID.fromString(row[0].toString()));
+            enroll(context, UUID.fromString(row[0].toString()), UUID.fromString(row[1].toString()), BigDecimal.ZERO, request);
+        } else if (!"REJECTED".equals(decision)) throw invalid();
+        db.update("""
+                UPDATE academy_application SET status=?,payment_ref=?,reviewer_id=? WHERE tenant_id=? AND id=?
+                """,decision,"APPROVED".equals(decision) ? reference.strip() : null,context.actorId().toString(),tenant,request.toString());
+    }
+
+    public List<Map<String,Object>> applications(TenantContext context, boolean own) {
+        String sql = """
+                SELECT a.id,co.title,u.username,u.phone_number,c.tuition,c.currency,a.status,a.created_at,a.class_id
+                FROM academy_application a JOIN academy_class c ON c.tenant_id=a.tenant_id AND c.id=a.class_id
+                JOIN academy_course co ON co.tenant_id=c.tenant_id AND co.id=c.course_id
+                JOIN academy_customer_person cp ON cp.tenant_id=a.tenant_id AND cp.person_id=a.student_id
+                JOIN app_user u ON u.id=cp.user_id WHERE a.tenant_id=?
+                """;
+        return rows(sql + (own ? " AND cp.user_id=?" : "") + " ORDER BY a.created_at DESC",
+                new String[]{"id","title","username","phone","tuition","currency","status","createdAt","classId"},
+                own ? new Object[]{tenant(context),context.actorId().toString()} : new Object[]{tenant(context)});
+    }
+
+    private ClassRow publicClass(String tenant, UUID classId) {
+        ClassRow offering = openClass(tenant, classId);
+        requireRow("""
+                SELECT c.id FROM academy_class c JOIN academy_term t ON t.tenant_id=c.tenant_id AND t.id=c.term_id
+                JOIN tenant_module m ON m.tenant_id=c.tenant_id AND m.module_key='academy' AND m.enabled=TRUE
+                WHERE c.tenant_id=? AND c.id=? AND c.published=TRUE AND t.ends_on>=CURRENT_DATE
+                """,tenant,classId.toString());
+        if (count("SELECT COUNT(*) FROM academy_waitlist WHERE tenant_id=? AND class_id=? AND status='WAITING'",
+                tenant,classId.toString()) > 0) throw conflict("This class has a waitlist");
+        return offering;
+    }
+
+    /** Free registration always uses the signed-in member's own student profile. */
+    public UUID customerEnroll(TenantContext context, UUID classId, UUID correlation) {
+        ClassRow offering = publicClass(tenant(context), classId);
+        if (offering.tuition().signum() > 0) throw conflict("Payment approval required");
+        return enrollLocked(context,classId,customerStudent(context),BigDecimal.ZERO,offering,correlation);
+    }
+
+    private UUID customerStudent(TenantContext context) {
+        String tenant = tenant(context);
         Object[] account = requireRow("SELECT first_name, last_name, username FROM app_user WHERE id = ? FOR UPDATE",
                 context.actorId().toString());
         List<Object[]> linked = db.list("SELECT person_id FROM academy_customer_person WHERE tenant_id = ? AND user_id = ? FOR UPDATE",
@@ -242,7 +319,7 @@ public class AcademyService {
         } else {
             studentId = UUID.fromString((String) linked.getFirst()[0]);
         }
-        return enrollLocked(context, classId, studentId, BigDecimal.ZERO, courseClass, correlation);
+        return studentId;
     }
 
     public List<Map<String, Object>> customerEnrollments(TenantContext context) {
@@ -450,8 +527,8 @@ public class AcademyService {
                     new String[]{"courseId", "requiredCourseId"}, tenant, parent(parent));
             case "kit" -> rows("SELECT product_id, quantity FROM academy_kit_item WHERE tenant_id = ? AND course_id = ?",
                     new String[]{"productId", "quantity"}, tenant, parent(parent));
-            case "classes" -> rows("SELECT id, course_id, term_id, instructor_id, capacity, tuition, currency, status FROM academy_class WHERE tenant_id = ? ORDER BY id",
-                    new String[]{"id", "courseId", "termId", "instructorId", "capacity", "tuition", "currency", "status"}, tenant);
+            case "classes" -> rows("SELECT id, course_id, term_id, instructor_id, capacity, tuition, currency, status, published, public_category, public_format, public_image FROM academy_class WHERE tenant_id = ? ORDER BY id",
+                    new String[]{"id", "courseId", "termId", "instructorId", "capacity", "tuition", "currency", "status", "published", "category", "format", "image"}, tenant);
             case "sessions" -> rows("SELECT id, starts_at, ends_at, status, replaces_id FROM academy_session WHERE tenant_id = ? AND class_id = ? ORDER BY starts_at",
                     new String[]{"id", "startsAt", "endsAt", "status", "replacesId"}, tenant, parent(parent));
             case "enrollments" -> rows("SELECT id, student_id, status, tuition, discount, currency, created_at FROM academy_enrollment WHERE tenant_id = ? AND class_id = ? ORDER BY created_at",
@@ -466,9 +543,7 @@ public class AcademyService {
         };
     }
 
-    private UUID enrollLocked(TenantContext context, UUID classId, UUID studentId, BigDecimal discount,
-            ClassRow row, UUID correlation) {
-        String tenant = tenant(context);
+    private void checkEligibility(String tenant, UUID classId, UUID studentId, ClassRow row) {
         student(tenant, studentId);
         ensureNotEnrolled(tenant, classId, studentId);
         if (countSeats(tenant, classId) >= row.capacity()) throw conflict("Class is full");
@@ -479,6 +554,12 @@ public class AcademyService {
                     WHERE e.tenant_id = p.tenant_id AND e.student_id = ? AND e.status = 'COMPLETED'
                     AND c.course_id = p.required_course_id)
                 """, tenant, row.courseId(), studentId.toString()) > 0) throw conflict("Prerequisites not completed");
+    }
+
+    private UUID enrollLocked(TenantContext context, UUID classId, UUID studentId, BigDecimal discount,
+            ClassRow row, UUID correlation) {
+        String tenant = tenant(context);
+        checkEligibility(tenant, classId, studentId, row);
         BigDecimal reduction = money(discount == null ? BigDecimal.ZERO : discount);
         if (reduction.compareTo(row.tuition()) > 0) throw invalid();
         UUID result = id();

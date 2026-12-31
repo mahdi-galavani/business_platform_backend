@@ -51,6 +51,16 @@ public class CustomerAcademyController {
                 .body(Map.of("id", academy.customerEnroll(context, classId, id)));
     }
 
+    @PostMapping("/classes/{classId}/applications")
+    public Map<String,UUID> apply(@AuthenticationPrincipal TenantContext context, @PathVariable UUID classId) {
+        return Map.of("id", academy.apply(context, classId));
+    }
+
+    @GetMapping("/applications")
+    public List<Map<String,Object>> applications(@AuthenticationPrincipal TenantContext context) {
+        return academy.applications(context, true);
+    }
+
     @GetMapping("/enrollments")
     public ResponseEntity<List<Map<String, Object>>> enrollments(@AuthenticationPrincipal TenantContext context) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(academy.customerEnrollments(context));
@@ -80,12 +90,12 @@ public class CustomerAcademyController {
 
     @PostMapping("/classes/{classId}/enrollments/{enrollmentId}/assignments/{assignmentId}/submissions")
     public ResponseEntity<Map<String, UUID>> submit(@AuthenticationPrincipal TenantContext context,
-                                                    @PathVariable UUID classId, @PathVariable UUID enrollmentId, @PathVariable UUID assignmentId) {
-        /*requireOwner(context, classId, enrollmentId);
+                                                    @PathVariable UUID classId, @PathVariable UUID enrollmentId, @PathVariable UUID assignmentId,
+            @RequestBody Map<String,String> input) {
+        requireOwner(context, classId, enrollmentId);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(Map.of("id", assessment.submit(context, classId, enrollmentId, assignmentId,
-                        input == null ? null : input.body())));*/
-        return null;
+                        input.get("body"))));
     }
 
     private void requireOwner(TenantContext context, UUID classId, UUID enrollmentId) {
