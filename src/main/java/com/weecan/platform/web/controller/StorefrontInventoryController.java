@@ -40,7 +40,12 @@ public class StorefrontInventoryController {
     public record ProductInput(@NotBlank @Size(max=64) String sku, @NotBlank @Size(max=200) String name,
             UUID categoryId, @Size(max=5) List<String> gallery, @PositiveOrZero @Max(100000000) Integer initialStock,
             @Size(max=255) String subtitle, @Size(max=8000) String description,
-            @NotNull @PositiveOrZero @Max(100000000000L) Long price, boolean active) {}
+            @NotNull @PositiveOrZero @Max(100000000000L) Long price,
+            @PositiveOrZero @Max(100000000000L) Long salePrice, boolean active) {
+        @jakarta.validation.constraints.AssertTrue
+        public boolean isValidSale() { return salePrice == null || (price != null && salePrice < price); }
+        long effectivePrice() { return salePrice == null ? price : salePrice; }
+    }
 
     @GetMapping("/categories")
     public List<Map<String,Object>> categories(@AuthenticationPrincipal TenantContext context) {
@@ -80,7 +85,8 @@ public class StorefrontInventoryController {
     public List<Map<String,Object>> products(@AuthenticationPrincipal TenantContext context) {
         return jdbc.queryForList("""
                 SELECT id,sku,name,category,category_id AS categoryId,image,CAST(gallery_json AS CHAR) AS galleryJson,
-                       subtitle,description,price,stock_count AS stockCount,active
+                       subtitle,description,COALESCE(old_price,price) AS price,
+                       IF(old_price>price,price,NULL) AS salePrice,stock_count AS stockCount,active
                 FROM storefront_product WHERE tenant_id=? AND deleted_at IS NULL ORDER BY name
                 """, tenant(context));
     }
@@ -93,12 +99,12 @@ public class StorefrontInventoryController {
         int stock = input.initialStock() == null ? 0 : input.initialStock();
         jdbc.update("""
                 INSERT INTO storefront_product
-                (tenant_id,id,sku,name,category,category_id,subtitle,description,price,active,in_stock,stock_count,
+                (tenant_id,id,sku,name,category,category_id,subtitle,description,price,old_price,active,in_stock,stock_count,
                  variants_json,specs_json,benefits_json)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,JSON_ARRAY(),JSON_ARRAY(),JSON_ARRAY())
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,JSON_ARRAY(),JSON_ARRAY(),JSON_ARRAY())
                 """, tenant, id, input.sku().strip(), input.name(), category(tenant,input.categoryId()),
                 java.util.Objects.toString(input.categoryId(),null), input.subtitle(), input.description(),
-                input.price(), input.active(), stock > 0, stock);
+                input.effectivePrice(), input.salePrice()==null ? null : input.price(), input.active(), stock > 0, stock);
         photos.replace(tenant,id,input.gallery());
     }
 
@@ -109,10 +115,10 @@ public class StorefrontInventoryController {
         String tenant = tenant(context);
         changed(jdbc.update("""
                 UPDATE storefront_product SET sku=?,name=?,category=?,category_id=?,subtitle=?,description=?,
-                    old_price=IF(old_price>=?,old_price,NULL),price=?,active=? WHERE tenant_id=? AND id=? AND deleted_at IS NULL
+                    old_price=?,price=?,active=? WHERE tenant_id=? AND id=? AND deleted_at IS NULL
                 """, input.sku().strip(), input.name(), category(tenant,input.categoryId()),
                 java.util.Objects.toString(input.categoryId(),null), input.subtitle(), input.description(),
-                input.price(),input.price(),input.active(),tenant,id));
+                input.salePrice()==null ? null : input.price(),input.effectivePrice(),input.active(),tenant,id));
         photos.replace(tenant,id,input.gallery());
     }
 

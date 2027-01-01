@@ -226,7 +226,8 @@ public class StorefrontCatalogService {
         String tenant = publicTenantId(slug);
         requireModule(tenant, MODULE_ACADEMY);
         return jdbc.query("""
-                SELECT c.id,co.title,c.public_category,co.level_name,c.public_format,c.public_image,
+                SELECT c.id,co.title,c.public_category,co.level_name,c.public_format,c.public_image,co.gallery_json,
+                       c.original_price,c.deposit,
                        IF(c.currency='IRR',c.tuition/10,c.tuition) AS price,p.display_name,t.starts_on,co.syllabus,
                        (SELECT COUNT(*) FROM academy_enrollment e WHERE e.tenant_id=c.tenant_id AND e.class_id=c.id
                            AND e.status IN ('ENROLLED','COMPLETED')) AS students,
@@ -237,16 +238,19 @@ public class StorefrontCatalogService {
                 FROM academy_class c JOIN academy_course co ON co.tenant_id=c.tenant_id AND co.id=c.course_id
                 JOIN academy_term t ON t.tenant_id=c.tenant_id AND t.id=c.term_id
                 JOIN academy_person p ON p.tenant_id=c.tenant_id AND p.id=c.instructor_id
-                WHERE c.tenant_id=? AND c.published=TRUE AND c.status='OPEN' AND t.ends_on>=CURRENT_DATE
+                JOIN academy_visible_class visible ON visible.tenant_id=c.tenant_id AND visible.id=c.id
+                WHERE c.tenant_id=?
                     AND (? IS NULL OR c.id=?) ORDER BY t.starts_on,co.title,c.id
                 """, (rs,index) -> {
             String key = rs.getString("id");
             String syllabus = java.util.Objects.toString(rs.getString("syllabus"), "");
+            List<String> gallery = readList(rs.getString("gallery_json"), new TypeReference<List<String>>() { });
+            String cover = gallery.isEmpty() ? rs.getString("public_image") : gallery.getFirst();
             return new Course(key, key.substring(0,8), rs.getString("title"), rs.getString("public_category"),
                     rs.getString("level_name"), rs.getString("public_format"), rs.getInt("minutes")/60,
-                    rs.getInt("lessons"), rs.getLong("price"), null, "", rs.getInt("students"),
-                    rs.getString("display_name"), "", null, rs.getString("public_image"), "espresso",
-                    rs.getString("starts_on"), syllabus, syllabus.lines().skip(1).toList());
+                    rs.getInt("lessons"), rs.getLong("price"), rs.getObject("original_price",Long.class), "", rs.getInt("students"),
+                    rs.getString("display_name"), "", null, cover, "espresso",
+                    rs.getString("starts_on"), syllabus, List.of(), gallery, rs.getObject("deposit",Long.class));
         }, tenant, id, id);
     }
 

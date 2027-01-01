@@ -53,16 +53,14 @@ public class PublicCatalogService {
                 JOIN tenant_module module ON module.tenant_id = tenant.id
                   AND module.module_key = 'academy' AND module.enabled = TRUE
                 JOIN academy_course course ON course.tenant_id = tenant.id
-                LEFT JOIN academy_class course_class ON course_class.tenant_id = course.tenant_id
-                  AND course_class.course_id = course.id AND course_class.status = 'OPEN'
-                  AND EXISTS (SELECT 1 FROM academy_term current_term WHERE current_term.tenant_id = course_class.tenant_id
-                    AND current_term.id = course_class.term_id AND current_term.ends_on >= CURRENT_DATE)
+                JOIN academy_visible_class visible ON visible.tenant_id = course.tenant_id AND visible.course_id = course.id
+                JOIN academy_class course_class ON course_class.tenant_id = visible.tenant_id AND course_class.id = visible.id
                 LEFT JOIN academy_person instructor ON instructor.tenant_id = course_class.tenant_id
                   AND instructor.id = course_class.instructor_id AND instructor.instructor = TRUE
                 LEFT JOIN academy_term term ON term.tenant_id = course_class.tenant_id AND term.id = course_class.term_id
                 LEFT JOIN (
                     SELECT tenant_id, class_id, COUNT(*) AS count
-                    FROM academy_enrollment WHERE status = 'ENROLLED' GROUP BY tenant_id, class_id
+                    FROM academy_enrollment WHERE status IN ('ENROLLED','COMPLETED') GROUP BY tenant_id, class_id
                 ) enrollments ON enrollments.tenant_id = course_class.tenant_id AND enrollments.class_id = course_class.id
                 WHERE branding.public_slug = ?
                 ORDER BY course.title, term.starts_on

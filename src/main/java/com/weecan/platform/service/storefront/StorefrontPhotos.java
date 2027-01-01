@@ -27,9 +27,19 @@ public class StorefrontPhotos {
 
     /** Keep existing URLs only if they already belong to this product. First photo is the cover. */
     public void replace(String tenant, String product, List<String> input) {
+        replace(tenant, product, input, false);
+    }
+
+    public void replaceCourse(String tenant, String course, List<String> input) {
+        replace(tenant, course, input, true);
+    }
+
+    private void replace(String tenant, String product, List<String> input, boolean course) {
         if (input == null) return;
         if (input.size() > 5) throw invalid();
-        var previous = jdbc.queryForObject("""
+        var previous = jdbc.queryForObject(course ? """
+                SELECT COALESCE(gallery_json,JSON_ARRAY()) FROM academy_course WHERE tenant_id=? AND id=? FOR UPDATE
+                """ : """
                 SELECT COALESCE(gallery_json,IF(image IS NULL,JSON_ARRAY(),JSON_ARRAY(image)))
                 FROM storefront_product WHERE tenant_id=? AND id=? FOR UPDATE
                 """, String.class, tenant, product);
@@ -38,21 +48,24 @@ public class StorefrontPhotos {
         for (String item : input) {
             if (item == null || item.isBlank()) throw invalid();
             if (current.contains(item)) gallery.add(item);
-            else if (item.startsWith("data:image/")) gallery.add(store(tenant, product, item));
-            else if (item.length() <= 500 && (item.startsWith("https://") || item.startsWith("/images/")))
+            else if (item.startsWith("data:image/")) gallery.add(store(tenant, product, item, course));
+            else if (!course && item.length() <= 500 && (item.startsWith("https://") || item.startsWith("/images/")))
                 gallery.add(item);
             else throw invalid();
         }
-        jdbc.update("UPDATE storefront_product SET image=?,gallery_json=? WHERE tenant_id=? AND id=?",
+        if (course) jdbc.update("UPDATE academy_course SET gallery_json=? WHERE tenant_id=? AND id=?",
+                json.writeValueAsString(gallery), tenant, product);
+        else jdbc.update("UPDATE storefront_product SET image=?,gallery_json=? WHERE tenant_id=? AND id=?",
                 gallery.isEmpty() ? null : gallery.getFirst(), json.writeValueAsString(gallery), tenant, product);
         for (String url : current) {
             if (url.startsWith(PREFIX) && !gallery.contains(url))
-                jdbc.update("DELETE FROM storefront_photo WHERE tenant_id=? AND product_id=? AND id=?",
+                jdbc.update(course ? "DELETE FROM academy_photo WHERE tenant_id=? AND course_id=? AND id=?"
+                        : "DELETE FROM storefront_photo WHERE tenant_id=? AND product_id=? AND id=?",
                         tenant, product, url.substring(PREFIX.length()));
         }
     }
 
-    private String store(String tenant, String product, String source) {
+    private String store(String tenant, String product, String source, boolean course) {
         if (source.length() > 2800000 || !(source.startsWith("data:image/jpeg;base64,")
                 || source.startsWith("data:image/png;base64,"))) throw invalid();
         try {
@@ -70,7 +83,8 @@ public class StorefrontPhotos {
                     var output = new ByteArrayOutputStream();
                     if (!ImageIO.write(reader.read(0), format, output) || output.size() > 8000000) throw invalid();
                     String id = UUID.randomUUID().toString();
-                    jdbc.update("INSERT INTO storefront_photo(id,tenant_id,product_id,content_type,payload) VALUES (?,?,?,?,?)",
+                    jdbc.update(course ? "INSERT INTO academy_photo(id,tenant_id,course_id,content_type,payload) VALUES (?,?,?,?,?)"
+                            : "INSERT INTO storefront_photo(id,tenant_id,product_id,content_type,payload) VALUES (?,?,?,?,?)",
                             id, tenant, product, "image/" + format, output.toByteArray());
                     return PREFIX + id;
                 } finally {
@@ -91,7 +105,11 @@ public class StorefrontPhotos {
                 JOIN tenant t ON t.id=photo.tenant_id AND t.status='ACTIVE'
                 JOIN tenant_module m ON m.tenant_id=t.id AND m.module_key='commerce' AND m.enabled=TRUE
                 WHERE photo.id=? AND product.active=TRUE AND product.deleted_at IS NULL
-                """, (rs,index) -> new Photo(rs.getString(1), rs.getBytes(2)), id.toString())
+                UNION ALL
+                SELECT photo.content_type,photo.payload FROM academy_photo photo
+                WHERE photo.id=? AND EXISTS (SELECT 1 FROM academy_visible_class v
+                    WHERE v.tenant_id=photo.tenant_id AND v.course_id=photo.course_id)
+                """, (rs,index) -> new Photo(rs.getString(1), rs.getBytes(2)), id.toString(), id.toString())
                 .stream().findFirst().orElseThrow(() -> StorefrontException.notFound("PHOTO_MISSING","تصویر پیدا نشد."));
     }
 

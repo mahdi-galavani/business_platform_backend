@@ -23,7 +23,7 @@ public final class StorefrontDtos {
     public record Course(String id, String code, String title, String category, String level, String format,
                          int hours, int lessons, long price, Long oldPrice, String rating, int students,
                          String instructor, String instructorRole, String tag, String image, String coverTone,
-                         String nextCohort, String summary, List<String> syllabus) { }
+                         String nextCohort, String summary, List<String> syllabus, List<String> gallery, Long deposit) { }
 
     public record Article(String id, String category, String title, String readTime, String date, String excerpt) { }
 

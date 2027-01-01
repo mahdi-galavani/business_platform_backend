@@ -1,5 +1,7 @@
 package com.weecan.platform.service.academy;
 
+import com.weecan.platform.service.storefront.StorefrontPhotos;
+
 import com.github.f4b6a3.uuid.UuidCreator;
 import com.weecan.platform.service.access.AuthorizationService;
 import com.weecan.platform.model.audit.AuditEvent;
@@ -39,7 +41,11 @@ public class AcademyService {
     private final AuditWriter audit;
     private final InventoryService inventory;
 
-    public AcademyService(JpaQueries db, AuthorizationService authorization, AuditWriter audit, InventoryService inventory) {
+    private final StorefrontPhotos photos;
+
+    public AcademyService(JpaQueries db, AuthorizationService authorization, AuditWriter audit, InventoryService inventory,
+                          StorefrontPhotos photos) {
+        this.photos = photos;
         this.db = db;
         this.authorization = authorization;
         this.audit = audit;
@@ -118,6 +124,7 @@ public class AcademyService {
             db.update("UPDATE academy_course SET title = ?, level_name = ?, syllabus = ?, tuition = ?, currency = ? WHERE tenant_id = ? AND id = ?",
                     title, level, input.syllabus(), tuition, input.currency(), tenant, id.toString());
         }
+        photos.replaceCourse(tenant, result.toString(), input.gallery());
         Set<UUID> prerequisites = input.prerequisites() == null ? Set.of() : new HashSet<>(input.prerequisites());
         if (prerequisites.stream().anyMatch(Objects::isNull) || prerequisites.contains(result)) throw invalid();
         for (UUID required : prerequisites) {
@@ -223,7 +230,8 @@ public class AcademyService {
         ClassRow offering = openClass(tenant, classId);
         if (input.category() == null || input.category().isBlank() || input.category().length() > 100
                 || input.format() == null || !Set.of("آنلاین", "حضوری", "ترکیبی").contains(input.format())
-                || input.image() == null || input.image().isBlank() || input.image().length() > 500) throw invalid();
+                || input.category().strip().equals("همه")
+                || (input.image() != null && input.image().length() > 500)) throw invalid();
         BigDecimal amount = offering.tuition();
         if ("IRR".equals(offering.currency())) amount = amount.movePointLeft(1);
         if (!Set.of("IRR","IRT").contains(offering.currency()) || amount.stripTrailingZeros().scale() > 0
@@ -231,21 +239,56 @@ public class AcademyService {
         db.update("""
                 UPDATE academy_class SET public_category=?,public_format=?,public_image=?,published=?
                 WHERE tenant_id=? AND id=?
-                """, input.category(), input.format(), input.image(), input.published(), tenant, classId.toString());
+                """, input.category().strip(), input.format(), input.image(), input.published(), tenant, classId.toString());
     }
 
     /** A paid application grants no seat or learning access before staff verify payment. */
-    public UUID apply(TenantContext context, UUID classId) {
+    public record PaymentChoice(String plan, String receipt) {}
+
+    public UUID apply(TenantContext context, UUID classId, PaymentChoice choice) {
         String tenant = tenant(context);
         ClassRow offering = publicClass(tenant, classId);
-        if (offering.tuition().signum() <= 0) throw invalid();
+        Object[] terms = requireRow("SELECT public_format,deposit FROM academy_class WHERE tenant_id=? AND id=?",
+                tenant,classId.toString());
+        String plan = choice==null ? "FULL" : required(choice.plan(),16);
+        boolean onsite = "حضوری".equals(terms[0]);
+        BigDecimal due = switch (plan) {
+            case "PRE" -> {
+                if (!onsite) throw invalid();
+                yield BigDecimal.ZERO;
+            }
+            case "DEPOSIT" -> {
+                if (!onsite || terms[1]==null) throw invalid();
+                yield new BigDecimal(terms[1].toString());
+            }
+            case "FULL" -> {
+                if (offering.tuition().signum()<=0) throw invalid();
+                yield offering.tuition();
+            }
+            default -> throw invalid();
+        };
+        String receipt = choice==null || choice.receipt()==null || choice.receipt().isBlank()
+                ? null : required(choice.receipt(),120);
         UUID student = customerStudent(context);
         checkEligibility(tenant, classId, student, offering);
+        var previous = db.list("""
+                SELECT id,plan_code FROM academy_application WHERE tenant_id=? AND class_id=?
+                AND student_id=? AND status='PENDING' FOR UPDATE
+                """,row -> row,tenant,classId.toString(),student.toString());
+        if (!previous.isEmpty()) {
+            Object[] prior = previous.getFirst();
+            if (!"PRE".equals(prior[1]) || "PRE".equals(plan)) throw conflict("Already pending");
+            db.update("""
+                    UPDATE academy_application SET plan_code=?,requested_amount=?,total_amount=?,receipt=?
+                    WHERE tenant_id=? AND id=?
+                    """,plan,due,offering.tuition(),receipt,tenant,prior[0]);
+            return UUID.fromString(prior[0].toString());
+        }
         UUID request = id();
         db.update("""
-                INSERT INTO academy_application (tenant_id,id,class_id,student_id,status)
-                VALUES (?,?,?,?,'PENDING')
-                """,tenant,request.toString(),classId.toString(),student.toString());
+                INSERT INTO academy_application (tenant_id,id,class_id,student_id,status,plan_code,requested_amount,total_amount,receipt)
+                VALUES (?,?,?,?,'PENDING',?,?,?,?)
+                """,tenant,request.toString(),classId.toString(),student.toString(),plan,due,offering.tuition(),receipt);
         return request;
     }
 
@@ -254,12 +297,17 @@ public class AcademyService {
         write(context);
         String tenant = tenant(context);
         Object[] row = requireRow("""
-                SELECT class_id,student_id FROM academy_application WHERE tenant_id=? AND id=? AND status='PENDING' FOR UPDATE
+                SELECT class_id,student_id,plan_code,total_amount FROM academy_application WHERE tenant_id=? AND id=? AND status='PENDING' FOR UPDATE
                 """,tenant,request.toString());
         if ("APPROVED".equals(decision)) {
-            if (reference == null || reference.isBlank() || reference.length() > 120) throw invalid();
-            publicClass(tenant, UUID.fromString(row[0].toString()));
-            enroll(context, UUID.fromString(row[0].toString()), UUID.fromString(row[1].toString()), BigDecimal.ZERO, request);
+            if ("PRE".equals(row[2]) || reference == null || reference.isBlank() || reference.length() > 120) throw invalid();
+            UUID classId = UUID.fromString(row[0].toString());
+            ClassRow current = publicClass(tenant,classId);
+            ClassRow agreed = row[3]==null ? current : new ClassRow(current.courseId(),current.capacity(),
+                    (BigDecimal)row[3],current.currency());
+            UUID enrollment = enrollLocked(context,classId,UUID.fromString(row[1].toString()),BigDecimal.ZERO,agreed,request);
+            db.update("UPDATE academy_application SET enrollment_id=? WHERE tenant_id=? AND id=?",
+                    enrollment.toString(),tenant,request.toString());
         } else if (!"REJECTED".equals(decision)) throw invalid();
         db.update("""
                 UPDATE academy_application SET status=?,payment_ref=?,reviewer_id=? WHERE tenant_id=? AND id=?
@@ -268,14 +316,16 @@ public class AcademyService {
 
     public List<Map<String,Object>> applications(TenantContext context, boolean own) {
         String sql = """
-                SELECT a.id,co.title,u.username,u.phone_number,c.tuition,c.currency,a.status,a.created_at,a.class_id
+                SELECT a.id,co.title,u.username,u.phone_number,COALESCE(a.total_amount,c.tuition),c.currency,a.status,a.created_at,a.class_id,
+                       CASE a.plan_code WHEN 'PRE' THEN 'پیش‌ثبت‌نام' WHEN 'DEPOSIT' THEN 'پیش‌پرداخت' WHEN 'FREE' THEN 'رایگان' ELSE 'کامل' END,
+                       COALESCE(a.requested_amount,c.tuition),a.receipt
                 FROM academy_application a JOIN academy_class c ON c.tenant_id=a.tenant_id AND c.id=a.class_id
                 JOIN academy_course co ON co.tenant_id=c.tenant_id AND co.id=c.course_id
                 JOIN academy_customer_person cp ON cp.tenant_id=a.tenant_id AND cp.person_id=a.student_id
                 JOIN app_user u ON u.id=cp.user_id WHERE a.tenant_id=?
                 """;
         return rows(sql + (own ? " AND cp.user_id=?" : "") + " ORDER BY a.created_at DESC",
-                new String[]{"id","title","username","phone","tuition","currency","status","createdAt","classId"},
+                new String[]{"id","title","username","phone","tuition","currency","status","createdAt","classId","plan","due","receipt"},
                 own ? new Object[]{tenant(context),context.actorId().toString()} : new Object[]{tenant(context)});
     }
 
@@ -295,7 +345,18 @@ public class AcademyService {
     public UUID customerEnroll(TenantContext context, UUID classId, UUID correlation) {
         ClassRow offering = publicClass(tenant(context), classId);
         if (offering.tuition().signum() > 0) throw conflict("Payment approval required");
-        return enrollLocked(context,classId,customerStudent(context),BigDecimal.ZERO,offering,correlation);
+        UUID student = customerStudent(context);
+        UUID enrollment = enrollLocked(context,classId,student,BigDecimal.ZERO,offering,correlation);
+        String tenant = tenant(context);
+        int changed = db.update("""
+                UPDATE academy_application SET status='APPROVED',plan_code='FREE',requested_amount=0,total_amount=0,enrollment_id=?
+                WHERE tenant_id=? AND class_id=? AND student_id=? AND status='PENDING' AND plan_code='PRE'
+                """,enrollment.toString(),tenant,classId.toString(),student.toString());
+        if (changed==0) db.update("""
+                INSERT INTO academy_application (tenant_id,id,class_id,student_id,status,plan_code,requested_amount,total_amount,enrollment_id)
+                VALUES (?,?,?,?,'APPROVED','FREE',0,0,?)
+                """,tenant,id().toString(),classId.toString(),student.toString(),enrollment.toString());
+        return enrollment;
     }
 
     private UUID customerStudent(TenantContext context) {
@@ -325,7 +386,8 @@ public class AcademyService {
     public List<Map<String, Object>> customerEnrollments(TenantContext context) {
         return rows("""
                 SELECT e.id, e.class_id, c.course_id, co.title, e.status, e.tuition, e.discount, e.currency,
-                       term.starts_on, term.ends_on
+                       term.starts_on, term.ends_on,c.simple_course,
+                       EXISTS(SELECT 1 FROM academy_video v WHERE v.tenant_id=c.tenant_id AND v.class_id=c.id)
                 FROM academy_customer_person customer
                 JOIN academy_enrollment e ON e.tenant_id = customer.tenant_id AND e.student_id = customer.person_id
                 JOIN academy_class c ON c.tenant_id = e.tenant_id AND c.id = e.class_id
@@ -333,7 +395,7 @@ public class AcademyService {
                 LEFT JOIN academy_term term ON term.tenant_id = c.tenant_id AND term.id = c.term_id
                 WHERE customer.tenant_id = ? AND customer.user_id = ?
                 ORDER BY term.starts_on DESC, co.title
-                """, new String[]{"enrollmentId", "classId", "courseId", "title", "status", "tuition", "discount", "currency", "startsOn", "endsOn"},
+                """, new String[]{"enrollmentId", "classId", "courseId", "title", "status", "tuition", "discount", "currency", "startsOn", "endsOn","simple","hasVideo"},
                 tenant(context), context.actorId().toString());
     }
 
@@ -517,18 +579,49 @@ public class AcademyService {
         read(context);
         String tenant = tenant(context);
         return switch (resource) {
+            case "offerings" -> rows("""
+                    SELECT c.id,co.id,co.title,p.display_name,co.syllabus,t.starts_on,c.public_format,
+                           COALESCE(c.original_price,IF(c.currency='IRR',c.tuition/10,c.tuition)),IF(c.original_price IS NULL,NULL,c.tuition),
+                           c.deposit,c.published,CAST(co.gallery_json AS CHAR),
+                           IF(v.class_id IS NULL,'none','keep'),c.simple_course,c.public_category,c.public_image
+                    FROM academy_class c
+                    JOIN academy_course co ON co.tenant_id=c.tenant_id AND co.id=c.course_id
+                    JOIN academy_person p ON p.tenant_id=c.tenant_id AND p.id=c.instructor_id
+                    JOIN academy_term t ON t.tenant_id=c.tenant_id AND t.id=c.term_id
+                    LEFT JOIN academy_video v ON v.tenant_id=c.tenant_id AND v.class_id=c.id
+                    WHERE c.tenant_id=? AND c.status='OPEN' ORDER BY t.starts_on DESC
+                    """,new String[]{"id","courseId","title","teacher","description","startsOn","format","price",
+                        "salePrice","deposit","active","galleryJson","videoMode","simple","category","image"},tenant);
             case "people" -> rows("SELECT id, display_name, student, instructor, partner_id FROM academy_person WHERE tenant_id = ? ORDER BY display_name",
                     new String[]{"id", "displayName", "student", "instructor", "partnerId"}, tenant);
             case "terms" -> rows("SELECT id, name, starts_on, ends_on FROM academy_term WHERE tenant_id = ? ORDER BY starts_on DESC",
                     new String[]{"id", "name", "startsOn", "endsOn"}, tenant);
-            case "courses" -> rows("SELECT id, title, level_name, syllabus, tuition, currency FROM academy_course WHERE tenant_id = ? ORDER BY title",
-                    new String[]{"id", "title", "level", "syllabus", "tuition", "currency"}, tenant);
+            case "courses" -> rows("SELECT id, title, level_name, syllabus, tuition, currency, CAST(gallery_json AS CHAR) FROM academy_course WHERE tenant_id = ? ORDER BY title",
+                    new String[]{"id", "title", "level", "syllabus", "tuition", "currency", "galleryJson"}, tenant);
+            case "previews" -> rows("""
+                    SELECT CONCAT('/api/v1/public/storefront/photos/', id),
+                           CONCAT('data:',content_type,';base64,',REPLACE(TO_BASE64(payload),CHAR(10),''))
+                    FROM academy_photo WHERE tenant_id=? AND course_id=?
+                    """, new String[]{"url","preview"}, tenant, parent(parent));
             case "prerequisites" -> rows("SELECT course_id, required_course_id FROM academy_prerequisite WHERE tenant_id = ? AND course_id = ?",
                     new String[]{"courseId", "requiredCourseId"}, tenant, parent(parent));
             case "kit" -> rows("SELECT product_id, quantity FROM academy_kit_item WHERE tenant_id = ? AND course_id = ?",
                     new String[]{"productId", "quantity"}, tenant, parent(parent));
-            case "classes" -> rows("SELECT id, course_id, term_id, instructor_id, capacity, tuition, currency, status, published, public_category, public_format, public_image FROM academy_class WHERE tenant_id = ? ORDER BY id",
-                    new String[]{"id", "courseId", "termId", "instructorId", "capacity", "tuition", "currency", "status", "published", "category", "format", "image"}, tenant);
+            case "classes" -> rows("""
+                    SELECT c.id,c.course_id,c.term_id,c.instructor_id,c.capacity,c.tuition,c.currency,c.status,
+                           c.published,c.public_category,c.public_format,c.public_image,co.title,co.level_name,
+                           t.name,p.display_name,t.ends_on,
+                           CASE WHEN v.id IS NOT NULL THEN 'در سایت' WHEN c.status<>'OPEN' THEN 'بسته'
+                                WHEN t.ends_on<CURRENT_DATE THEN 'پایان ترم' WHEN c.published=FALSE THEN 'پیش‌نویس'
+                                ELSE 'غیرفعال' END
+                    FROM academy_class c
+                    JOIN academy_course co ON co.tenant_id=c.tenant_id AND co.id=c.course_id
+                    JOIN academy_term t ON t.tenant_id=c.tenant_id AND t.id=c.term_id
+                    JOIN academy_person p ON p.tenant_id=c.tenant_id AND p.id=c.instructor_id
+                    LEFT JOIN academy_visible_class v ON v.tenant_id=c.tenant_id AND v.id=c.id
+                    WHERE c.tenant_id=? ORDER BY t.starts_on DESC,co.title,c.id
+                    """, new String[]{"id","courseId","termId","instructorId","capacity","tuition","currency","status",
+                            "published","category","format","image","title","level","term","teacher","endsOn","visibility"}, tenant);
             case "sessions" -> rows("SELECT id, starts_at, ends_at, status, replaces_id FROM academy_session WHERE tenant_id = ? AND class_id = ? ORDER BY starts_at",
                     new String[]{"id", "startsAt", "endsAt", "status", "replacesId"}, tenant, parent(parent));
             case "enrollments" -> rows("SELECT id, student_id, status, tuition, discount, currency, created_at FROM academy_enrollment WHERE tenant_id = ? AND class_id = ? ORDER BY created_at",
@@ -685,7 +778,12 @@ public class AcademyService {
     public record TermInput(String name, LocalDate startsOn, LocalDate endsOn) { }
     public record KitItem(UUID productId, BigDecimal quantity) { }
     public record CourseInput(String title, String level, String syllabus, BigDecimal tuition, String currency,
-            List<UUID> prerequisites, List<KitItem> kit) { }
+            List<UUID> prerequisites, List<KitItem> kit, List<String> gallery) {
+        public CourseInput(String title, String level, String syllabus, BigDecimal tuition, String currency,
+                           List<UUID> prerequisites, List<KitItem> kit) {
+            this(title, level, syllabus, tuition, currency, prerequisites, kit, null);
+        }
+    }
     public record ClassInput(UUID courseId, UUID termId, UUID instructorId, int capacity) { }
     public record SessionInput(Instant startsAt, Instant endsAt, UUID replacesId) { }
 }

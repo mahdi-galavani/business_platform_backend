@@ -52,8 +52,9 @@ public class CustomerAcademyController {
     }
 
     @PostMapping("/classes/{classId}/applications")
-    public Map<String,UUID> apply(@AuthenticationPrincipal TenantContext context, @PathVariable UUID classId) {
-        return Map.of("id", academy.apply(context, classId));
+    public Map<String,UUID> apply(@AuthenticationPrincipal TenantContext context, @PathVariable UUID classId,
+                                 @RequestBody(required=false) AcademyService.PaymentChoice choice) {
+        return Map.of("id", academy.apply(context, classId, choice));
     }
 
     @GetMapping("/applications")
