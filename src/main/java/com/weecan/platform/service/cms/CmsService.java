@@ -7,6 +7,9 @@ import com.weecan.platform.model.identity.TenantContext;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -249,9 +252,11 @@ public class CmsService {
     private static Instant instant(Object value) {
         if (value == null) return null;
         if (value instanceof Instant instant) return instant;
+        if (value instanceof LocalDateTime local) return local.toInstant(ZoneOffset.UTC);
+        if (value instanceof OffsetDateTime offset) return offset.toInstant();
         if (value instanceof java.sql.Timestamp timestamp) return timestamp.toInstant();
         if (value instanceof java.util.Date date) return date.toInstant();
-        throw new IllegalStateException("Unexpected database timestamp type");
+        throw new IllegalStateException("Unexpected database timestamp type: " + value.getClass().getName());
     }
 
     public record PageInput(String slug, String title, String summary, String contentMarkdown,
